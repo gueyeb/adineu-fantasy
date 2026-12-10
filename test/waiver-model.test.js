@@ -207,3 +207,30 @@ test("a season-long add does not make cutting an organic riser free (Washington 
   assert.ok(riserRow.progressionSacrificeTotal > 0);
   assert.ok(riserRow.netGainTotal >= fit.dropCandidates.find(row => row.sleeperId === "flat").netGainTotal); // the gain itself is unchanged
 });
+
+test("week-14 qualification cut does not sacrifice a playoff starter on bye (Aubrey case, S14 2026)", () => {
+  // Elite kicker on bye in week 14 (0 that week) but the better kicker for weeks 15–17.
+  const candidate = { sleeperId: "rb", name: "Free RB", position: "RB", effectivePpg: 6, surplusPoints: 0 };
+  const starters = [["QB", 20], ["RB", 14], ["RB", 11], ["WR", 13], ["WR", 12], ["TE", 9], ["RB", 10], ["K", 9], ["DEF", 8]]
+    .map(([position, pace], index) => ({ sleeperId: `s${index}`, name: `s${index}`, position, pace }));
+  const aubrey = { sleeperId: "aubrey", name: "Aubrey", position: "K", byeWeek: 14 };
+  const wr = { sleeperId: "wr", name: "Bench WR", position: "WR", pace: 7, projectedPpg: 7, usageScore: 50 };
+  const weekly = { aubrey: { 14: 0, 15: 11, 16: 11, 17: 11 }, wr: { 14: 7, 15: 7, 16: 7, 17: 7 } };
+  const paceOf = player => player.pace ?? player.effectivePpg ?? 0;
+  const weeklyPaceOf = (player, week) => weekly[player.sleeperId]?.[week] ?? paceOf(player);
+  const base = { marketRow: candidate, myPlayers: [...starters, aubrey, wr], paceOf, weeklyPaceOf, week: 14, faabRemaining: 200,
+    protectedIds: new Set(starters.map(player => player.sleeperId)), projectionCovered: () => true };
+  const qualificationOnly = evaluateRosterFit(base);
+  assert.equal(qualificationOnly.dropCandidate.sleeperId, "aubrey", "without the guard a week-14 bye looks free");
+  const guarded = evaluateRosterFit({ ...base, playoffEndWeek: 17 });
+  assert.equal(guarded.dropCandidate.sleeperId, "wr");
+  const wrScenario = qualificationOnly.dropCandidates.find(row => row.sleeperId === "wr");
+  assert.equal(guarded.netGainTotal, wrScenario.netGainTotal, "playoff loss only orders cuts, never changes a scenario's net gain");
+  const aubreyRow = guarded.dropCandidates.find(row => row.sleeperId === "aubrey");
+  assert.equal(aubreyRow.playoffCutGuard, "PLAYOFF_LOSS_CHARGED");
+  assert.equal(aubreyRow.playoffCutLossTotal, 6, "11 − 9 per playoff week over three weeks");
+  assert.equal(aubreyRow.regretRisk, "HIGH");
+  // A missing playoff projection leaves the playoff loss unpriced, never 0.
+  const unpriced = evaluateRosterFit({ ...base, playoffEndWeek: 17, projectionCovered: (player, week) => !(player.sleeperId === "aubrey" && week > 14) });
+  assert.equal(unpriced.dropCandidates.find(row => row.sleeperId === "aubrey").playoffCutGuard, "UNPRICED");
+});

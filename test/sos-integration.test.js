@@ -109,3 +109,14 @@ test('final NFL feedback still runs after W18 without publishing a fake W19 fore
   assert.equal(feedback, 1);
   assert.equal(writes, 0);
 });
+
+test('Coach SOS lines list each playoff week (S15–17) separately, as explanation only', () => {
+  const base = input();
+  const games = [14, 15, 16, 17].map(week => ({ gameId: `g${week}`, season: 2026, week, away_team: 'ARI', home_team: 'ATL',
+    kickoffAt: `2026-12-${String(6 + (week - 14) * 7).padStart(2, '0')}T18:00:00Z`, completed: false }));
+  const bundle = buildSosBundle({ ...base, week: 14, lastCompletedWeek: 13, asOf: '2026-12-05T12:00:00Z',
+    schedule: { ...base.schedule, fetchedAt: '2026-12-05T11:00:00Z', games } });
+  const context = { myTeam: { starters: [{ player: { sleeperId: '1', name: 'WR', position: 'WR', nflTeam: 'ARI' } }], bench: [], ir: [] } };
+  const text = formatCoachSos(buildCoachSos({ context, waivers: { byPosition: {} }, bundle, now: Date.parse(bundle.asOf) }));
+  assert.match(text, /Playoffs S15–17 : .*S15 ATL [\d.]+, S16 ATL [\d.]+, S17 ATL [\d.]+/);
+});

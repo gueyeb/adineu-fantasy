@@ -41,7 +41,7 @@ test('confirmed injury and role evidence feed the existing decision engine, not 
 test('private atomic store serializes writers, deduplicates content, rejects old overwrites and preserves scope', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'adineu-intelligence-test-'));
   try {
-    const store = createPlayerIntelligenceStore({ directory: dir });
+    const store = createPlayerIntelligenceStore({ directory: dir, now: () => now });
     const row = normalize(event());
     assert.equal((await store.ingest([row])).changed, true);
     assert.equal((await store.ingest([row])).changed, false);
@@ -49,7 +49,7 @@ test('private atomic store serializes writers, deduplicates content, rejects old
     await Promise.all([store.ingest([normalize(event({ kind: 'INJURY', value: { outThroughWeek: 14 } }))]), store.ingest([normalize(event({ kind: 'ROLE', value: { announcedRole: 'STARTER' } }))])]);
     assert.equal((await store.load()).observations.length, 3);
     assert.equal(JSON.parse(await readFile(join(dir, 'state.json'), 'utf8')).version, 1);
-    const restarted = createPlayerIntelligenceStore({ directory: dir });
+    const restarted = createPlayerIntelligenceStore({ directory: dir, now: () => now });
     assert.equal((await restarted.load()).observations.length, 3);
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
@@ -60,7 +60,7 @@ test('official published facts outrank a later daily snapshot, and conflicts at 
     const official = normalize(event());
     const snapshot = { ...official, source: 'https://api.sleeper.app/v1/players/nfl', timestampBasis: 'COLLECTED_SNAPSHOT', publishedAt: '2026-11-20T19:30:00Z', value: { injuryStatus: null } };
     assert.equal(applyPlayerIntelligence(index, [official, snapshot], { now, ...scope }).get('p').injuryStatus, 'Out');
-    const store = createPlayerIntelligenceStore({ directory });
+    const store = createPlayerIntelligenceStore({ directory, now: () => now });
     await store.ingest([official]);
     await assert.rejects(store.ingest([{ ...official, value: { injuryStatus: 'Questionable' } }]), /Conflicting/);
     assert.equal((await store.load()).observations[0].value.injuryStatus, 'Out');

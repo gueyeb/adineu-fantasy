@@ -32,7 +32,7 @@ test('matching requires a unique complete name and selected player, never a surn
 test('persistent news collection suppresses baseline, deduplicates, leases delivery, retries and acknowledges', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'adineu-news-'));
   let clock = at, html = card(), newsFetches = 0;
-  const store = createPlayerIntelligenceStore({ directory });
+  const store = createPlayerIntelligenceStore({ directory, now: () => now });
   const fetchImpl = async url => {
     if (url === 'https://www.nfl.com/news') { newsFetches++; return new Response(html); }
     return { ok: true, json: async () => url.endsWith('/state/nfl') ? { season: '2026', week: 11 } : url.endsWith('/rosters') ? [{ roster_id: 1, owner_id: 'u', players: ['p'] }] : [{ user_id: 'u', display_name: 't0z' }] };
@@ -55,7 +55,7 @@ test('persistent news collection suppresses baseline, deduplicates, leases deliv
     assert.equal(newsFetches, 2);
     // Restart + expired lease retries the same delivery without refetching.
     clock += 6 * 60000;
-    service = createPlayerIntelligenceService({ ...options, store: createPlayerIntelligenceStore({ directory }) });
+    service = createPlayerIntelligenceService({ ...options, store: createPlayerIntelligenceStore({ directory, now: () => now }) });
     const retry = await service.collectNews();
     assert.equal(retry.deliveryId, next.deliveryId);
     assert.equal(retry.notifyNews, true);
@@ -79,7 +79,7 @@ test('delivery excludes expired stories and respects Telegram message size', () 
 
 test('source failure does not advance the collection cursor', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'adineu-news-error-'));
-  const store = createPlayerIntelligenceStore({ directory });
+  const store = createPlayerIntelligenceStore({ directory, now: () => now });
   const service = createPlayerIntelligenceService({ store, getIndex: async () => index, now: () => at, fetchImpl: async url => url === 'https://www.nfl.com/news' ? new Response('unavailable', { status: 503 }) : { ok: true, json: async () => url.endsWith('/state/nfl') ? { season: '2026', week: 11 } : url.endsWith('/rosters') ? [{ roster_id: 1, owner_id: 'u', players: ['p'] }] : [{ user_id: 'u', display_name: 't0z' }] } });
   try {
     await assert.rejects(service.collectNews(), /NFL news unavailable/);

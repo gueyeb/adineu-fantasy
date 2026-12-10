@@ -12,13 +12,13 @@ const fakeFetch = async url => ({ ok: true, json: async () => url.endsWith('/sta
 test('daily collector monitors roster and same-position teammates, persists cooldown across restart', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'adineu-intelligence-service-'));
   let calls = 0;
-  const options = { store: createPlayerIntelligenceStore({ directory }), getIndex: async () => { calls++; return index; }, fetchImpl: fakeFetch, now: () => now, leagueId: 'L' };
+  const options = { store: createPlayerIntelligenceStore({ directory, now: () => now }), getIndex: async () => { calls++; return index; }, fetchImpl: fakeFetch, now: () => now, leagueId: 'L' };
   try {
     const service = createPlayerIntelligenceService(options);
     const first = await service.collect({ team: 't0z' });
     assert.equal(first.baseline, true);
     assert.equal(first.monitoredPlayers, 2);
-    const restarted = createPlayerIntelligenceService({ ...options, store: createPlayerIntelligenceStore({ directory }) });
+    const restarted = createPlayerIntelligenceService({ ...options, store: createPlayerIntelligenceStore({ directory, now: () => now }) });
     assert.equal((await restarted.collect({ team: 't0z' })).status, 'DAILY_SOURCE_COOLDOWN');
     assert.equal(calls, 1);
     const rows = (await restarted.status()).observations;
@@ -29,7 +29,7 @@ test('daily collector monitors roster and same-position teammates, persists cool
 
 test('ingest is all-or-nothing, unchanged facts do not trigger recomputation, reported news remains informational', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'adineu-intelligence-service-'));
-  const store = createPlayerIntelligenceStore({ directory });
+  const store = createPlayerIntelligenceStore({ directory, now: () => now });
   const service = createPlayerIntelligenceService({ store, getIndex: async () => index, fetchImpl: fakeFetch, now: () => now, leagueId: 'L' });
   const row = { leagueId: 'L', season: 2026, targetWeek: 11, playerId: 'p', source: 'https://www.nfl.com/news/report', kind: 'INJURY', value: { outThroughWeek: 14 }, certainty: 'CONFIRMED', publishedAt: '2026-11-20T19:00:00Z', expiresAt: '2026-11-21T19:00:00Z' };
   try {
@@ -43,7 +43,7 @@ test('ingest is all-or-nothing, unchanged facts do not trigger recomputation, re
 
 test('private review service persists confirmed roles and withdrawal against the current followed roster', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'adineu-intelligence-review-'));
-  const store = createPlayerIntelligenceStore({ directory });
+  const store = createPlayerIntelligenceStore({ directory, now: () => now });
   const service = createPlayerIntelligenceService({ store, getIndex: async () => index, fetchImpl: fakeFetch, now: () => now, leagueId: 'L' });
   try {
     await service.ingest({ observations: [{ leagueId: 'L', season: 2026, targetWeek: 11, playerId: 'p', source: 'https://www.nfl.com/news/report', kind: 'NEWS',

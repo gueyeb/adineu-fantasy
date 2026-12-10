@@ -19,3 +19,9 @@ Usage evidence now includes target share, air-yards share, and optional publishe
 ## Verification
 
 Regression checks cover injured usage surges, dated/stale absence evidence, independent playoff coverage, missing usage, possible handcuffs, published/missing route counts, and trade cut costs. Existing snapshot replay tests must reproduce the live objective fits from archived source inputs.
+
+## Playoff cut guard (10/12/2026, ADIN-20)
+
+Qualification is still optimized through week 14, but a cut is permanent. With `playoffEndWeek` (17) in the live fit context, `evaluateRosterFit` computes each cut's net playoff lineup loss over weeks 15–17 (candidate kept, his own playoff value never credited; without a projection he counts 0). The loss is charged to `selectionScore` only — `netGainTotal` keeps its definition — and is exported as `playoffCutLossTotal` / `playoffCutGuard` (`PLAYOFF_LOSS_CHARGED`, `NO_PLAYOFF_LOSS`, `UNPRICED` when a roster projection is missing; unpriced cuts rank after priced ones). A loss of 3 pts or more sets `regretRisk: HIGH`. Case: Brandon Aubrey, on bye in week 14 (0 that week), was the designated cut on 30 of 39 rows of the S14 board. Archived decision inputs without `playoffEndWeek` replay unchanged.
+
+Coach and AI SOS lines also print the explanatory `FANTASY_PLAYOFFS` window with each week's opponent and adjusted score (S15, S16, S17), never as a projection.

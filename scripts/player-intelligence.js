@@ -107,7 +107,7 @@ export function intelligenceEvidence(rows, scope) {
 }
 
 const queues = new Map();
-export function createPlayerIntelligenceStore({ directory = process.env.PLAYER_INTELLIGENCE_DIR } = {}) {
+export function createPlayerIntelligenceStore({ directory = process.env.PLAYER_INTELLIGENCE_DIR, now = () => Date.now() } = {}) {
   const root = directory ? resolve(directory) : null;
   const publicRoot = resolve(new URL('../public/', import.meta.url).pathname);
   if (root && (root === publicRoot || root.startsWith(`${publicRoot}${sep}`))) throw Error('Intelligence directory must be private');
@@ -143,7 +143,7 @@ export function createPlayerIntelligenceStore({ directory = process.env.PLAYER_I
     return pending;
   };
   return { load, update, ingest: rows => update(state => {
-    return mergePlayerObservations(state, rows);
+    return mergePlayerObservations(state, rows, now());
   }) };
 }
 

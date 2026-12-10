@@ -192,7 +192,7 @@ export function evaluateMarket({ rows, week, budget = GENERAL_SETTINGS_2026.waiv
 export function evaluateRosterFit({ marketRow, myPlayers, paceOf, week, faabRemaining,
   protectedIds = new Set(), lockedIds = new Set(), starterIds = new Set(), weeklyPaceOf = null,
   projectionCovered = null, replacementByPosition = {}, hasOpenRosterSlot = false, frozenSlots = {}, rosterPreferences = [],
-  reserveIds = new Set(), endWeek = LAST_REGULAR_WEEK }) {
+  reserveIds = new Set(), endWeek = LAST_REGULAR_WEEK, playoffEndWeek = null }) {
   const remaining = Math.max(1, endWeek - week + 1);
   // A promoted player who already had a role keeps it when the starter returns: he is valued on
   // the season's weekly projections, not only on the weeks of the absence.
@@ -303,6 +303,25 @@ export function evaluateRosterFit({ marketRow, myPlayers, paceOf, week, faabRema
         postRoleCutDeltas.push({ week: w, lostPoints: covered ? round(Math.max(0, before.total - after.total)) : null });
       }
     }
+    // Qualification is optimized through endWeek, but a cut is permanent: a player worth 0 on the
+    // horizon (Aubrey on his week-14 bye) can still be a playoff starter. Net playoff lineup loss of
+    // the transaction (candidate kept) orders cuts only; playoff gains are never added to the net gain.
+    const playoffCutDeltas = [];
+    if (cut && Number.isFinite(playoffEndWeek) && playoffEndWeek > endWeek) {
+      const after = [...activePlayers.filter(p => String(p.sleeperId) !== String(cut.sleeperId)), marketRow];
+      for (let w = Math.max(week, endWeek + 1); w <= playoffEndWeek; w++) {
+        const estimate = p => weeklyPaceOf ? weeklyPaceOf(p, w) : paceOf(p);
+        // The candidate's own playoff value is never credited: without a projection he counts 0 (upper bound on the loss).
+        const covered = !projectionCovered || activePlayers.every(p => absentUnprojected(p, w) || projectionCovered(p, w));
+        const safeEstimate = p => absentUnprojected(p, w) ? 0 : Number.isFinite(estimate(p)) ? estimate(p) : 0;
+        const before = rosterLineup(`playoff:${w}`, () => buildProjectedLineup(activePlayers, { estimate: safeEstimate }));
+        const afterLineup = buildProjectedLineup(after, { estimate: safeEstimate });
+        playoffCutDeltas.push({ week: w, lostPoints: covered ? round(Math.max(0, before.total - afterLineup.total)) : null });
+      }
+    }
+    const playoffCutLossTotal = !playoffCutDeltas.length ? 0 : playoffCutDeltas.some(row => row.lostPoints === null) ? null
+      : round(playoffCutDeltas.reduce((sum, row) => sum + row.lostPoints, 0));
+    const playoffCutGuard = !playoffCutDeltas.length ? "NOT_APPLICABLE" : playoffCutLossTotal === null ? "UNPRICED" : playoffCutLossTotal > 0 ? "PLAYOFF_LOSS_CHARGED" : "NO_PLAYOFF_LOSS";
     const postRoleCutCostTotal = postRoleCutDeltas.some(row => row.lostPoints === null) ? null : round(postRoleCutDeltas.reduce((sum, row) => sum + row.lostPoints, 0));
     const grossGainTotal = coverageIssues.size ? null : round(weeklyLineupDeltas.reduce((sum, row) => sum + row.delta * row.weight, 0));
     const option = optionComponents(cut);
@@ -322,8 +341,8 @@ export function evaluateRosterFit({ marketRow, myPlayers, paceOf, week, faabRema
     const progressionGuard = !organicRiser ? "NOT_APPLICABLE" : progressionSacrificeTotal === null ? "UNPRICED"
       : netGainTotal !== null && netGainTotal - progressionSacrificeTotal > 0 ? "JUSTIFIED" : netGainTotal === null ? "UNPRICED" : "NOT_JUSTIFIED";
     const optionUncertain = option.applicable && Boolean(cut) && (cut.usageScore === null || cut.handcuff?.status === "POSSIBLE");
-    const selectionScore = netGainTotal === null || optionUncertain ? null : round(netGainTotal - preferencePenaltyTotal - (progressionSacrificeTotal ?? 0));
-    return { unpricedCutPotential, preference, preferencePenaltyTotal, selectionScore, progressionGuard, progressionSacrificeTotal, emergingRole: emerging, sleeperId: cut?.sleeperId ?? null, name: cut?.name ?? "Place libre", position: cut?.position ?? null,
+    const selectionScore = netGainTotal === null || optionUncertain ? null : round(netGainTotal - preferencePenaltyTotal - (progressionSacrificeTotal ?? 0) - (playoffCutLossTotal ?? 0));
+    return { playoffCutGuard, playoffCutLossTotal, playoffCutDeltas, unpricedCutPotential, preference, preferencePenaltyTotal, selectionScore, progressionGuard, progressionSacrificeTotal, emergingRole: emerging, sleeperId: cut?.sleeperId ?? null, name: cut?.name ?? "Place libre", position: cut?.position ?? null,
       nflTeam: cut?.nflTeam || null, weeklyLineupDeltas, grossGainTotal, netGainTotal, dropCostTotal,
       postRoleCutCostTotal, postRoleCutDeltas,
       // Every term of the cut cost, with the roster inputs it was computed from.
@@ -331,6 +350,7 @@ export function evaluateRosterFit({ marketRow, myPlayers, paceOf, week, faabRema
         projectionUpsidePerWeek: option.projectionUpside, optionValuePerWeek, optionTotal: dropCostTotal,
         postRoleLineupLossTotal: postRoleCutCostTotal, preferencePenaltyTotal: rosterPreferences.find(row => row.playerId === String(cut?.sleeperId))?.penaltyPoints ?? 0,
         unpricedCutPotential, progressionSacrificeTotal, progressionGuard, emergingRole: emerging,
+        playoffCutLossTotal, playoffCutGuard, playoffCutDeltas,
         lineupLossIncludedInGross: true, optionApplicable: option.applicable, optionCoverage: option.coverage,
         missingInputs: option.missingInputs, inputs: option.inputs, calibrated: false },
       coverageBlockers,
@@ -338,12 +358,14 @@ export function evaluateRosterFit({ marketRow, myPlayers, paceOf, week, faabRema
       optionValuePerWeek, totalCostPerWeek: optionValuePerWeek,
       usageScore: cut?.usageScore ?? null, usageSignal: cut?.usageSignal || null,
       byeWeek: BYE_WEEKS_2026[cut?.nflTeam] ?? null,
-      regretRisk: unpricedCutPotential || option.missingInputs.length > 0 || cut?.handcuff?.status === "POSSIBLE" ? "UNKNOWN" : optionValuePerWeek >= 1.5 ? "HIGH" : optionValuePerWeek >= 0.7 ? "MEDIUM" : "LOW",
+      regretRisk: unpricedCutPotential || option.missingInputs.length > 0 || cut?.handcuff?.status === "POSSIBLE" || playoffCutGuard === "UNPRICED" ? "UNKNOWN"
+        : playoffCutLossTotal >= 3 ? "HIGH" : optionValuePerWeek >= 1.5 ? "HIGH" : optionValuePerWeek >= 0.7 ? "MEDIUM" : "LOW",
       coverageIssues: [...coverageIssues], legalTransaction: !coverageIssues.has("ROSTER_COMPOSITION_VIOLATION") };
   };
   const scenarios = (hasOpenRosterSlot ? [null] : candidates).map(simulate).sort((a, b) =>
     Number(b.legalTransaction && b.selectionScore !== null) - Number(a.legalTransaction && a.selectionScore !== null) ||
     Number(a.progressionGuard === "UNPRICED") - Number(b.progressionGuard === "UNPRICED") ||
+    Number(a.playoffCutGuard === "UNPRICED") - Number(b.playoffCutGuard === "UNPRICED") ||
     (b.selectionScore ?? -Infinity) - (a.selectionScore ?? -Infinity) ||
     Number(b.position === marketRow.position) - Number(a.position === marketRow.position) ||
     String(a.sleeperId).localeCompare(String(b.sleeperId)));
@@ -366,6 +388,7 @@ export function evaluateRosterFit({ marketRow, myPlayers, paceOf, week, faabRema
     selectionScore: chosen?.selectionScore ?? null,
     preferenceOverridden: Boolean(chosen?.preference),
     progressionGuard: chosen?.progressionGuard ?? "NOT_APPLICABLE", progressionSacrificeTotal: chosen ? chosen.progressionSacrificeTotal : 0,
+    playoffCutGuard: chosen?.playoffCutGuard ?? "NOT_APPLICABLE", playoffCutLossTotal: chosen ? chosen.playoffCutLossTotal : 0,
     appliedPreference: chosen?.preference ?? null,
     gainPerWeek, grossGainAverage: gainPerWeek, horizonWeeks, horizonBasis, netGainAverage, netGainPerWeek, netGainRosWeeks: remaining,
     grossGainTotal: chosen?.grossGainTotal ?? null, netGainTotal: chosen?.netGainTotal ?? null,

@@ -30,11 +30,19 @@ export function buildCoachSos({ rbBundle, ...options }) {
   return { ...wr, snapshotId: wr.snapshotId ?? rb.snapshotId, asOf: wr.asOf ?? rb.asOf, reason: wr.reason && rb.reason ? wr.reason : null, players: [...wr.players, ...rb.players],
     positions: { WR: { snapshotId: wr.snapshotId, asOf: wr.asOf, reason: wr.reason }, RB: { snapshotId: rb.snapshotId, asOf: rb.asOf, reason: rb.reason } }, rbAiContext: rb.aiContext };
 }
+/** Playoff window (S15–17), each week listed separately: explanatory, never a projection. */
+function playoffSosText(row) {
+  const team = row.horizons?.FANTASY_PLAYOFFS;
+  if (!team) return '';
+  const weeks = (team.opponents ?? []).map(g => `S${g.week} ${g.opponent}${Number.isFinite(g.adjustedDifficulty) ? ` ${g.adjustedDifficulty.toFixed(1)}` : ''}`);
+  const head = team.coverageStatus === 'COMPLETE' && team.sosScore !== null ? `#${team.rank} · ${team.sosScore} ajustés${team.difficulty ? ` · ${team.difficulty}` : ''}` : team.reason || 'non classable';
+  return ` | Playoffs S15–17 : ${head}${weeks.length ? ` · ${weeks.join(', ')}` : ''}`;
+}
 export function formatCoachSos(sos) {
   if (!sos) return '';
   return '\n\nSOS WR / RB — CONTEXTE EXPLICATIF\n' +
     Object.entries(sos.positions ?? {}).map(([position, capture]) => `${position} snapshot ${capture.snapshotId ?? 'indisponible'} · ${capture.asOf ?? capture.reason}\n`).join('') +
-    sos.players.map(row => `${row.scope} ${row.name} ${row.position} (${row.nflTeam ?? '?'}) : ${row.sos ? `Fantasy ROS #${row.sos.rank} · ${row.sos.sosScore} ${row.position} PPR concédés/match ajustés · ${row.sos.coveredGames}/${row.sos.gamesInWindow} couverts · prochains ${row.sos.opponents.slice(0, 3).map(g => `S${g.week} ${g.opponent}`).join(', ')} · ${row.signal ?? 'signal indisponible'}` : row.reason}`).join('\n') + '\n' + sos.explanation + [sos.aiContext, sos.rbAiContext].filter(Boolean).map(value => '\n\n' + formatSosHandoff(value)).join('');
+    sos.players.map(row => `${row.scope} ${row.name} ${row.position} (${row.nflTeam ?? '?'}) : ${row.sos ? `Fantasy ROS #${row.sos.rank} · ${row.sos.sosScore} ${row.position} PPR concédés/match ajustés · ${row.sos.coveredGames}/${row.sos.gamesInWindow} couverts · prochains ${row.sos.opponents.slice(0, 3).map(g => `S${g.week} ${g.opponent}`).join(', ')} · ${row.signal ?? 'signal indisponible'}` : row.reason}${playoffSosText(row)}`).join('\n') + '\n' + sos.explanation + [sos.aiContext, sos.rbAiContext].filter(Boolean).map(value => '\n\n' + formatSosHandoff(value)).join('');
 }
 
 /** Chat version: only players whose schedule is not neutral; the full listing stays on the page. */
