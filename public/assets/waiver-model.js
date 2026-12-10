@@ -395,6 +395,7 @@ export function evaluateRosterFit({ marketRow, myPlayers, paceOf, week, faabRema
     dropCostTotal: chosen?.dropCostTotal ?? null,
     postRoleCutCostTotal: chosen?.postRoleCutCostTotal ?? null,
     postRoleCutDeltas: chosen?.postRoleCutDeltas ?? [], targetWeekDelta: chosen?.weeklyLineupDeltas[0]?.delta ?? null,
+    acquisitionTiming: acquisitionTiming(chosen?.weeklyLineupDeltas ?? [], week),
     weeklyLineupDeltas: chosen?.weeklyLineupDeltas ?? [], slot: chosen?.weeklyLineupDeltas.find(row => row.slot)?.slot ?? null,
     scenariosAreAlternatives: true, legalTransaction, horizonCovered, coverageIssues: chosen ? [...chosen.coverageIssues, ...(chosen.netGainTotal !== null && chosen.selectionScore === null ? ["CUT_OPTION_VALUE_UNKNOWN"] : [])] : ["NO_LEGAL_CUT"],
     coverageBlockers: [...new Map((chosen?.coverageBlockers ?? []).map(row => [`${row.week}:${row.playerId}`, row])).values()],
@@ -409,6 +410,22 @@ export function evaluateRosterFit({ marketRow, myPlayers, paceOf, week, faabRema
     dropCostPerWeek: cutRanked ? chosen?.totalCostPerWeek ?? 0 : null, dropOptionValuePerWeek: cutRanked ? chosen?.optionValuePerWeek ?? 0 : null,
     faabMaxForMe: maxForMe, rosLineupBaseline: beforeRos.total, contingencyValue: null
   };
+}
+
+/**
+ * When the add first enters the projected lineup (ADIN-20). A gain whose first use is after next week
+ * can wait: until then the player only occupies a bench spot (benchWeeks), and he may still be
+ * available later — an assumption, never guaranteed. Same rule as the TE utility (Hockenson case).
+ * Explanation only: it changes no gain, bid or class.
+ */
+export function acquisitionTiming(weeklyLineupDeltas = [], week) {
+  if (!weeklyLineupDeltas.length || weeklyLineupDeltas.some(row => row.delta === null)) return { status: "UNKNOWN", firstUseWeek: null, useWeeks: [], benchWeeks: null, deferrable: null };
+  const useWeeks = weeklyLineupDeltas.filter(row => row.slot && row.delta > 0).map(row => row.week);
+  if (!useWeeks.length) return { status: "NO_LINEUP_USE", firstUseWeek: null, useWeeks, benchWeeks: weeklyLineupDeltas.length, deferrable: null };
+  const deferrable = useWeeks[0] > week + 1;
+  return { status: deferrable ? "DEFERRABLE" : "IMMEDIATE", firstUseWeek: useWeeks[0], useWeeks,
+    benchWeeks: weeklyLineupDeltas.filter(row => row.week < useWeeks[0]).length, deferrable,
+    assumption: deferrable ? "LATER_AVAILABILITY_NOT_GUARANTEED" : null };
 }
 
 /** Turns market upside and roster-specific net gain into an explicit action, not one mixed rank. */

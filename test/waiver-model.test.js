@@ -234,3 +234,28 @@ test("week-14 qualification cut does not sacrifice a playoff starter on bye (Aub
   const unpriced = evaluateRosterFit({ ...base, playoffEndWeek: 17, projectionCovered: (player, week) => !(player.sleeperId === "aubrey" && week > 14) });
   assert.equal(unpriced.dropCandidates.find(row => row.sleeperId === "aubrey").playoffCutGuard, "UNPRICED");
 });
+
+test("acquisitionTiming: a gain first used after next week is deferrable, bench weeks counted (ADIN-20)", async () => {
+  const { acquisitionTiming } = await import("../public/assets/waiver-model.js");
+  const rows = [{ week: 11, delta: 0, slot: null }, { week: 12, delta: 0, slot: null }, { week: 13, delta: 7.5, slot: "TE" }];
+  assert.deepEqual(acquisitionTiming(rows, 11), { status: "DEFERRABLE", firstUseWeek: 13, useWeeks: [13], benchWeeks: 2, deferrable: true, assumption: "LATER_AVAILABILITY_NOT_GUARANTEED" });
+  assert.equal(acquisitionTiming([{ week: 11, delta: 0, slot: null }, { week: 12, delta: 3, slot: "FLEX" }], 11).status, "IMMEDIATE");
+  assert.equal(acquisitionTiming([{ week: 11, delta: 0, slot: null }], 11).status, "NO_LINEUP_USE");
+  assert.equal(acquisitionTiming([{ week: 11, delta: null, slot: null }], 11).status, "UNKNOWN", "missing data never reads as deferrable");
+});
+
+test("simultaneous byes are charged to the cut: the bench WR covering three byes is kept (Pat Bryant case, S12–13 2026)", () => {
+  // Week 12 add, horizon to week 14. Tucker, Bech and Mitchell (two WR starters + the FLEX) are all on bye in week 13.
+  const candidate = { sleeperId: "te2", name: "Free TE", position: "TE", effectivePpg: 5, surplusPoints: 0 };
+  const core = [["QB", 20], ["RB", 14], ["RB", 11], ["TE", 9], ["K", 8], ["DEF", 7]].map(([position, pace], index) => ({ sleeperId: `c${index}`, name: `c${index}`, position, pace }));
+  const byeWrs = ["tucker", "bech", "mitchell"].map(id => ({ sleeperId: id, name: id, position: "WR", pace: 11 }));
+  const bryant = { sleeperId: "bryant", name: "Pat Bryant", position: "WR", pace: 6, usageScore: 40 };
+  const rb3 = { sleeperId: "rb3", name: "RB3", position: "RB", pace: 5, usageScore: 40 };
+  const paceOf = player => player.pace ?? player.effectivePpg ?? 0;
+  const weeklyPaceOf = (player, week) => byeWrs.some(wr => wr.sleeperId === player.sleeperId) && week === 13 ? 0 : paceOf(player);
+  const fit = evaluateRosterFit({ marketRow: candidate, myPlayers: [...core, ...byeWrs, bryant, rb3], paceOf, weeklyPaceOf, week: 12, endWeek: 14,
+    faabRemaining: 200, protectedIds: new Set([...core, ...byeWrs].map(player => player.sleeperId)), projectionCovered: () => true });
+  assert.equal(fit.dropCandidate.sleeperId, "rb3", "the bench RB costs 5 in week 13 (FLEX), Bryant 6");
+  const bryantRow = fit.dropCandidates.find(row => row.sleeperId === "bryant");
+  assert.ok(bryantRow.netGainTotal < fit.netGainTotal, "cutting Bryant leaves a week-13 WR slot to a worse fill");
+});
