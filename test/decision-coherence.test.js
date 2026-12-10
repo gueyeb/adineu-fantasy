@@ -290,3 +290,32 @@ test("decision status: unverified availability and an unresolved empty starter s
   assert.equal(countEmptyStarterSlots({ starterIds: new Set(["a", "b", "0"]) }, 9), 7);
   assert.equal(countEmptyStarterSlots(null, 9), 0);
 });
+
+test("RELEVANT_CANDIDATE_ABSENT explains each absence: not valued vs valued below the display limit", () => {
+  const marketRows = [
+    { sleeperId: "top", position: "WR", marketScore: 40, effectivePpg: 9 },
+    { sleeperId: "low", position: "WR", marketScore: 5, effectivePpg: 4, events: { newsOverride: true, flags: ["SNAP_SURGE"] } },
+    { sleeperId: "none", position: "RB", valuationCovered: false, events: { newsOverride: true, flags: ["PROMOTION"] } },
+    { sleeperId: "mid", position: "WR", marketScore: 20, effectivePpg: 7, events: { newsOverride: true, flags: ["USAGE_SURGE"] } }
+  ];
+  const found = find(run({ boardRows: [marketRows[0]], marketRows }), "RELEVANT_CANDIDATE_ABSENT");
+  assert.deepEqual(found.playerIds, ["mid", "low", "none"], "valued rows first, by market value");
+  assert.deepEqual([found.details.notValued, found.details.belowDisplayLimit], [1, 2]);
+  assert.deepEqual(found.details.rows.map(row => [row.playerId, row.reason, row.marketRankAtPosition]),
+    [["mid", "BELOW_DISPLAY_LIMIT", 2], ["low", "BELOW_DISPLAY_LIMIT", 3], ["none", "NOT_VALUED", null]]);
+  assert.match(found.message, /1 sans valorisation .* 2 valorisés mais sous la limite/);
+});
+
+test("USAGE_PROJECTION_DIVERGENCE flags a rising role whose recent xFP far exceeds the projection (Mooney S14)", () => {
+  const marketRows = [
+    { sleeperId: "mooney", weekProjection: 1.1, emergingRole: { progression: "RISING", progressionSource: "ORGANIC", lastXfp: 19.2 } },
+    { sleeperId: "small", weekProjection: 8, emergingRole: { progression: "RISING", lastXfp: 12 } },
+    { sleeperId: "stable", weekProjection: 1, emergingRole: { progression: "STABLE", lastXfp: 15 } },
+    { sleeperId: "noproj", weekProjection: null, emergingRole: { progression: "RISING", lastXfp: 15 } }
+  ];
+  const found = find(run({ boardRows: marketRows, marketRows }), "USAGE_PROJECTION_DIVERGENCE");
+  assert.deepEqual(found.playerIds, ["mooney"]);
+  assert.equal(found.category, "COVERAGE_GAP");
+  assert.equal(found.details.rows[0].gap, 18.1);
+  assert.equal(run({ boardRows: marketRows, marketRows }).publishable, true, "a review trigger never blocks publication");
+});

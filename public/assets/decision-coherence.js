@@ -141,13 +141,47 @@ function relevantCandidateAbsent(marketRows, boardIds) {
     ));
   }
   if (news.length) {
-    const { playerIds, total } = capped(news);
+    // An event flag (promotion, snap or usage surge) is not proof of fantasy interest. Each absence is
+    // explained: not valued (no projection, rank or pace) vs valued but below the per-position display limit.
+    const rankAtPosition = new Map();
+    const seenByPosition = {};
+    const byValue = [...marketRows].sort((a, b) => (finite(b.marketScore) ? b.marketScore : -1) - (finite(a.marketScore) ? a.marketScore : -1));
+    for (const row of byValue) {
+      if (idOf(row) === null || row.valuationCovered === false) continue;
+      seenByPosition[row.position] = (seenByPosition[row.position] || 0) + 1;
+      rankAtPosition.set(idOf(row), seenByPosition[row.position]);
+    }
+    const ordered = [...news].sort((a, b) => Number(a.valuationCovered === false) - Number(b.valuationCovered === false)
+      || (finite(b.marketScore) ? b.marketScore : -1) - (finite(a.marketScore) ? a.marketScore : -1));
+    const rows = ordered.map(row => ({ playerId: idOf(row), position: row.position ?? null, flags: Array.isArray(row.events?.flags) ? row.events.flags : [],
+      reason: row.valuationCovered === false ? "NOT_VALUED" : "BELOW_DISPLAY_LIMIT",
+      marketRankAtPosition: rankAtPosition.get(idOf(row)) ?? null, marketScore: finite(row.marketScore) ? row.marketScore : null,
+      effectivePpg: finite(row.effectivePpg) ? row.effectivePpg : null }));
+    const notValued = rows.filter(row => row.reason === "NOT_VALUED").length;
+    const { playerIds, total } = capped(ordered);
     out.push(warning(
-      "RELEVANT_CANDIDATE_ABSENT", "COVERAGE_GAP", playerIds, { total },
-      `${plural(total, "agent libre signalé", "agents libres signalés")} par une news ${total > 1 ? "sont absents" : "est absent"} du board.`
+      "RELEVANT_CANDIDATE_ABSENT", "COVERAGE_GAP", playerIds, { total, notValued, belowDisplayLimit: total - notValued, rows },
+      `${plural(total, "agent libre signalé", "agents libres signalés")} par un événement (promotion, hausse de snaps ou d'usage) ${total > 1 ? "sont absents" : "est absent"} du board : ${notValued} sans valorisation (ni projection ni rang), ${total - notValued} ${total - notValued > 1 ? "valorisés" : "valorisé"} mais sous la limite d'affichage par poste. Liste par valeur marché décroissante.`
     ));
   }
   return out;
+}
+
+/** 5b. Recent usage far above the next projection: the projection may lag a role change (Ted Hurst S12,
+ * Darnell Mooney S14). A review trigger only: the gap is never turned into a projected gain. Uncalibrated. */
+export const USAGE_PROJECTION_DIVERGENCE_MIN_POINTS = 6;
+function usageProjectionDivergence(marketRows) {
+  const rows = marketRows.filter(row => idOf(row) !== null && row.emergingRole?.progression === "RISING"
+    && finite(row.emergingRole?.lastXfp) && finite(row.weekProjection)
+    && row.emergingRole.lastXfp - row.weekProjection >= USAGE_PROJECTION_DIVERGENCE_MIN_POINTS)
+    .map(row => ({ row, gap: Math.round((row.emergingRole.lastXfp - row.weekProjection) * 10) / 10 }))
+    .sort((a, b) => b.gap - a.gap);
+  if (!rows.length) return [];
+  const { playerIds, total } = capped(rows.map(item => item.row));
+  return [warning("USAGE_PROJECTION_DIVERGENCE", "COVERAGE_GAP", playerIds, { total, thresholdPoints: USAGE_PROJECTION_DIVERGENCE_MIN_POINTS, calibrated: false,
+    rows: rows.map(({ row, gap }) => ({ playerId: idOf(row), lastXfp: row.emergingRole.lastXfp, weekProjection: row.weekProjection, gap,
+      progressionSource: row.emergingRole.progressionSource ?? null })) },
+    `${plural(total, "joueur")} en hausse d'usage ${total > 1 ? "ont" : "a"} un xFP récent supérieur d'au moins ${USAGE_PROJECTION_DIVERGENCE_MIN_POINTS} pts à la projection de la semaine : vérifier si la projection reflète le changement de rôle (écart non converti en gain, seuil non calibré).`)];
 }
 
 /** 6. BUY_LOW free agents missing from the board, and BUY_LOW roster players cut by an actionable move. */
@@ -247,6 +281,7 @@ export function buildCoherenceWarnings({ boardRows = [], marketRows = [], myPlay
     ...newsWithoutExplainedEffect(board),
     ...progressionIgnored(board),
     ...relevantCandidateAbsent(market, boardIds),
+    ...usageProjectionDivergence(market),
     ...buyLow(board, market, roster, boardIds),
     ...watchJustifiedByCutCost(board),
     ...actionableWithoutCoveredGain(board),

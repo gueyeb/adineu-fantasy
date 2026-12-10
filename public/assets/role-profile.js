@@ -47,7 +47,7 @@ export function buildEmergingRole({ series = [], xfpByWeek = {}, absenceTriggers
   return { ...base,
     snapShareDelta: snapShareDelta === null ? null : round(snapShareDelta, 3), targetsDelta: targetsDelta === null ? null : round(targetsDelta),
     opportunitiesDelta: opportunitiesDelta === null ? null : round(opportunitiesDelta), xfpDelta: xfpDelta === null ? null : round(xfpDelta),
-    consecutiveRises, progression,
+    lastXfp: xfpOf(last) === null ? null : round(xfpOf(last)), consecutiveRises, progression,
     progressionSource: progression !== "RISING" ? null : coincides ? "COINCIDES_WITH_TEAMMATE_ABSENCE" : "ORGANIC",
     // Expected points gained by the trend and not yet in a projection; 0 unless rising.
     optionValuePerWeek: progression === "INSUFFICIENT_DATA" ? null : progression === "RISING" ? round(Math.max(0, xfpDelta)) : 0 };
