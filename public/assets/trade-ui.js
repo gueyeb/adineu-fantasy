@@ -675,13 +675,13 @@ export async function renderTradesPage(container) {
             <colgroup><col class="fa-col-player"><col class="fa-col-cat"><col><col><col class="fa-col-money"><col><col class="fa-col-money"></colgroup>
             <thead><tr><th>Joueur</th><th>Catégorie</th><th class="num" title="Points par semaine attendus d'ici la S14 (rôle actuel inclus)">Pts/sem</th><th class="num">Usage</th><th class="num">FAAB marché</th><th class="num" title="Part du surplus marché captée par ta lineup">Capture</th><th class="num">Max pour toi</th></tr></thead>
             <tbody>${players.map((p, index) => `${tierSeparator(p, players[index - 1], 7)}<tr>
-              <td>${tierChip(p.tier)}<strong>${escapeHtml(p.name)}</strong> <small>${escapeHtml(p.nflTeam || "FA")}${p.injuryStatus ? ` · ${escapeHtml(p.injuryStatus)}` : ""}</small> ${followControl(p)}<br><small>${escapeHtml(availabilityText(p))}</small>${p.waiver?.newsOverride ? `<br><small class="fa-news">⚡ ${escapeHtml(p.waiver.reasons.join(" · "))}</small>` : ""}</td>
-              <td>${escapeHtml(p.waiver?.category || "—")}</td>
-              <td class="num" title="${escapeHtml({ SLEEPER_USAGE_BLEND: "Base : projections Sleeper + usage", RANK_ESTIMATE: "Base : estimation par rang", SLEEPER_PROJECTIONS: "Base : projections Sleeper" }[p.waiver?.rosSource] || "")}">${Number.isFinite(p.effectivePpg) ? p.effectivePpg : p.waiver?.rosPpg ?? "—"}${p.waiver?.rosSource === "RANK_ESTIMATE" ? "*" : ""}${Number.isFinite(p.effectivePpg) && Number.isFinite(p.waiver?.rosPpg) && Math.abs(p.effectivePpg - p.waiver.rosPpg) >= 0.5 ? `<br><small>ROS ${p.waiver.rosPpg}</small>` : ""}</td>
-              <td class="num">${p.waiver ? usageCell(p.waiver) : "—"}</td>
-              <td class="num">${money(p.waiver?.faabMarket)}</td>
-              <td class="num">${p.waiver?.fit ? p.waiver.fit.fitScore : "—"}</td>
-              <td class="num"><strong>${Number.isFinite(p.waiver?.personalMaxBid) ? `${p.waiver.personalMaxBid} $` : p.waiver?.maxBidStatus === "NOT_DETERMINED_UNCALIBRATED_POTENTIAL" ? "non déterminé" : "n/d"}</strong></td>
+              <td>${tierChip(p.tier)}<strong>${escapeHtml(p.name)}</strong> <small>${escapeHtml(p.nflTeam || "FA")}${p.injuryStatus ? ` · ${escapeHtml(p.injuryStatus)}` : ""}</small> ${followControl(p)}<br><small>${escapeHtml(waiverAvailabilityLabel(p) || "Disponibilité non déterminée")}</small>${engineNotes(p) ? `<details class="fa-notes"><summary>Notes du moteur</summary><small>${escapeHtml(engineNotes(p))}</small></details>` : ""}${p.waiver?.newsOverride ? `<small class="fa-news">⚡ ${escapeHtml(p.waiver.reasons.join(" · "))}</small>` : ""}</td>
+              <td data-label="Catégorie">${escapeHtml(p.waiver?.category || "—")}</td>
+              <td class="num" data-label="Pts/sem" title="${escapeHtml({ SLEEPER_USAGE_BLEND: "Base : projections Sleeper + usage", RANK_ESTIMATE: "Base : estimation par rang", SLEEPER_PROJECTIONS: "Base : projections Sleeper" }[p.waiver?.rosSource] || "")}">${Number.isFinite(p.effectivePpg) ? p.effectivePpg : p.waiver?.rosPpg ?? "—"}${p.waiver?.rosSource === "RANK_ESTIMATE" ? "*" : ""}${Number.isFinite(p.effectivePpg) && Number.isFinite(p.waiver?.rosPpg) && Math.abs(p.effectivePpg - p.waiver.rosPpg) >= 0.5 ? `<br><small>ROS ${p.waiver.rosPpg}</small>` : ""}</td>
+              <td class="num" data-label="Usage">${p.waiver ? usageCell(p.waiver) : "—"}</td>
+              <td class="num" data-label="FAAB marché">${money(p.waiver?.faabMarket)}</td>
+              <td class="num" data-label="Capture">${p.waiver?.fit ? p.waiver.fit.fitScore : "—"}</td>
+              <td class="num" data-label="Max pour toi"><strong>${Number.isFinite(p.waiver?.personalMaxBid) ? `${p.waiver.personalMaxBid} $` : p.waiver?.maxBidStatus === "NOT_DETERMINED_UNCALIBRATED_POTENTIAL" ? "non déterminé" : "n/d"}</strong></td>
             </tr>`).join("")}</tbody>
           </table></div>`;
       })
