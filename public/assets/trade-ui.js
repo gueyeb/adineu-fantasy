@@ -669,8 +669,10 @@ export async function renderTradesPage(container) {
       .map(pos => {
         const players = buildWaiverDisplayTiers(report.byPosition?.[pos] || []);
         if (players.length === 0) return "";
+        // ADIN-19 option (a): one folded block per position; the shared name makes opening one close the others.
+        const top = players[0];
         return `
-          <h4 class="fa-pos">${pos}</h4>
+          <details class="fa-pos-block" name="fa-positions"><summary><h4 class="fa-pos">${pos}</h4><span class="fa-pos-meta">${players.length} joueur${players.length > 1 ? "s" : ""} · en tête : ${escapeHtml(top.name)}${top.tier !== null && top.tier !== undefined ? ` (tier ${top.tier})` : ""}</span></summary>
           <div class="table-wrap fa-table"><table>
             <colgroup><col class="fa-col-player"><col class="fa-col-cat"><col><col><col class="fa-col-money"><col><col class="fa-col-money"></colgroup>
             <thead><tr><th>Joueur</th><th>Catégorie</th><th class="num" title="Points par semaine attendus d'ici la S14 (rôle actuel inclus)">Pts/sem</th><th class="num">Usage</th><th class="num">FAAB marché</th><th class="num" title="Part du surplus marché captée par ta lineup">Capture</th><th class="num">Max pour toi</th></tr></thead>
@@ -683,7 +685,7 @@ export async function renderTradesPage(container) {
               <td class="num" data-label="Capture">${p.waiver?.fit ? p.waiver.fit.fitScore : "—"}</td>
               <td class="num" data-label="Max pour toi"><strong>${Number.isFinite(p.waiver?.personalMaxBid) ? `${p.waiver.personalMaxBid} $` : p.waiver?.maxBidStatus === "NOT_DETERMINED_UNCALIBRATED_POTENTIAL" ? "non déterminé" : "n/d"}</strong></td>
             </tr>`).join("")}</tbody>
-          </table></div>`;
+          </table></div></details>`;
       })
       .join("");
 

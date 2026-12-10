@@ -872,6 +872,13 @@ td.num.negative { color: var(--red); font-weight: 800; }
 .fa-table td { overflow-wrap: anywhere; vertical-align: top; }
 /* Engine notes (profile, trend, re-evaluation) are sentences: let them wrap inside the player column. */
 .fa-table td:first-child { white-space: normal; }
+.fa-pos-block { border-bottom: 1px solid var(--line); }
+.fa-pos-block > summary { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; cursor: pointer; padding: 10px 0; list-style: none; }
+.fa-pos-block > summary::-webkit-details-marker { display: none; }
+.fa-pos-block > summary::before { content: "▸"; color: var(--muted); }
+.fa-pos-block[open] > summary::before { content: "▾"; }
+.fa-pos-block > summary .fa-pos { margin: 0; }
+.fa-pos-meta { font-size: .78rem; color: var(--muted); }
 .fa-notes { margin-top: 4px; }
 .fa-notes summary { cursor: pointer; font-size: .72rem; color: var(--muted); }
 /* ADIN-19 lot A: on a phone each free-agent row becomes a card (player on top, labelled values below). */
