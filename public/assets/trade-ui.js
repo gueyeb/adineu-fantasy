@@ -1,5 +1,6 @@
 import { rosterOptionLabel } from "./manager-identity.js?v=7f451cdf4d";
 import { renderRecentTransactions } from "./transaction-view.js?v=76b996b5b8";
+import { renderLineupChanges } from "./start-sit-view.js?v=587fd29d5d";
 import { renderWaiverDecisionBoard, waiverAvailabilityLabel } from "./waiver-decision-view.js?v=bb896a5c85";
 import { formatTradeTiming, formatTradeWeekFrame } from "./trade-timing.js?v=78365de8af";
 import { formatWaiverSchedule } from "./waiver-schedule.js?v=967a249e30";
@@ -901,20 +902,13 @@ export async function renderTradesPage(container) {
           </div>
           <button type="button" id="copy-advisor-btn" class="filter-btn" style="padding:8px 14px; font-size:0.75rem;">📋 Copier le rapport</button>
         </div>
-        ${advisory.optimal ? `<div class="card" style="padding:16px 18px; margin-bottom:16px; border-left:4px solid ${advisory.optimal.gain > 0 ? "var(--grass)" : "var(--line)"};">
-          <strong>Lineup optimisée${advisory.week ? ` · semaine ${advisory.week}` : ""} :</strong> ${advisory.optimal.covered === false
-            ? "Projections hebdomadaires incomplètes : gain et lineup optimale non déterminés."
-            : advisory.optimal.gain > 0
-            ? `+${advisory.optimal.gain} pts projetés (${advisory.optimal.currentTotal} → ${advisory.optimal.optimalTotal}). Titulariser ${advisory.optimal.promote.map(p => escapeHtml(p.name)).join(", ")} · Asseoir ${advisory.optimal.bench.map(p => escapeHtml(p.name)).join(", ")}.`
-            : `ta lineup actuelle est déjà la meilleure selon les projections Sleeper (${advisory.optimal.currentTotal} pts).`}
-          <br><small style="color:var(--muted);">Même moteur que le Trade Finder : projection Sleeper de la semaine, 0 pt pour un joueur Out/IR, IR exclu.</small>
-        </div>` : ""}
+        ${renderLineupChanges(advisory.optimal, { week: advisory.week })}
         ${alertCards || `<div class="card" style="padding:24px; text-align:center; color:var(--muted);">✅ Aucune alerte : lineup complet, personne à risque signalé par Sleeper.</div>`}
         ${startSit ? `
-          ${startSit.lineups ? boomSafeCard(startSit.lineups) : ""}
           <h3 style="margin:28px 0 6px; font-size:1.2rem;">Ton roster cette semaine</h3>
-          <p class="note" style="margin:0 0 10px;">Matchup = points concédés par l'adversaire à ce poste depuis le début de saison (semaines ${startSit.completedWeeks.join(", ") || "—"}), ramenés vers la moyenne tant que l'échantillon est petit. Rang 1 = défense la plus généreuse.</p>
+          <details class="method-note"><summary>Comprendre la colonne Matchup</summary><p class="note" style="margin:0 0 10px;">Matchup = points concédés par l'adversaire à ce poste depuis le début de saison (semaines ${startSit.completedWeeks.join(", ") || "—"}), ramenés vers la moyenne tant que l'échantillon est petit. Rang 1 = défense la plus généreuse.</p></details>
           ${startSitTable(startSit.players, { markStarters: true })}
+          ${startSit.lineups ? `<details class="trade-lineup-detail fold-section"><summary>Variantes Boom / Safe selon ton match${Number.isFinite(startSit.lineups.winPct) ? ` · ${String(startSit.lineups.winPct).replace(".", ",")} % estimés` : ""}</summary>${boomSafeCard(startSit.lineups, startSit.players)}</details>` : ""}
           <h3 style="margin:28px 0 6px; font-size:1.2rem;">Comparer jusqu'à ${MAX_COMPARE} joueurs</h3>
           <div class="compare-bar">
             <input type="text" id="compare-input" list="compare-datalist" autocomplete="off" placeholder="Nom d'un joueur…" aria-label="Ajouter un joueur à comparer">
@@ -924,8 +918,8 @@ export async function renderTradesPage(container) {
           </div>
           <div id="compare-chips" class="compare-chips"></div>
           <div id="compare-result" aria-live="polite"></div>` : ""}
-        <h3 style="margin:28px 0 6px; font-size:1.2rem;">Défenses : matchups et streaming</h3>
-        <div id="defense-matchups" aria-live="polite"><div class="state">Lecture des matchups défensifs…</div></div>
+        <details class="trade-lineup-detail fold-section" style="margin-top:20px;"><summary>Défenses : matchups et streaming (Sleeper + estimation Adineu)</summary>
+        <div id="defense-matchups" aria-live="polite"><div class="state">Lecture des matchups défensifs…</div></div></details>
       </div>
     `;
     bindComparator();
@@ -992,25 +986,26 @@ export async function renderTradesPage(container) {
     const matchupChip = matchup => !matchup ? "—"
       : matchup.label === "BYE" ? `<span class="chip">Bye</span>`
       : `<span class="chip ${matchup.label === "FACILE" ? "chip-grass" : matchup.label === "DIFFICILE" ? "chip-red" : ""}">${escapeHtml(matchup.opponent)} · ${matchup.label === "FACILE" ? "facile" : matchup.label === "DIFFICILE" ? "difficile" : "neutre"}${matchup.rank ? ` (${matchup.rank}e)` : ""}</span>`;
-    return `<p class="note">Tiers par poste = groupes séparés par les plus gros écarts de projection de la semaine ; deux joueurs du même tier sont quasi interchangeables.</p><div class="table-wrap"><table>
+    return `<p class="note">Tiers par poste = groupes séparés par les plus gros écarts de projection de la semaine ; deux joueurs du même tier sont quasi interchangeables.</p><div class="table-wrap ss-table"><table>
       <thead><tr><th>Joueur</th>${markStarters ? "<th>Rôle</th>" : ""}<th class="num">Proj. semaine</th><th class="num" title="20e percentile : 4 semaines sur 5 au-dessus">Plancher</th><th class="num" title="80e percentile : 1 semaine sur 5 au-dessus">Plafond</th><th class="num" title="Probabilité d'une grosse semaine (QB ≥ 25, RB/WR ≥ 20, TE ≥ 15, K/DEF ≥ 12)">Boom</th><th class="num" title="Probabilité d'une semaine ratée (QB ≤ 12, RB/WR ≤ 6, TE ≤ 4, K ≤ 4, DEF ≤ 2)">Bust</th><th>Matchup</th><th class="num">ROS</th><th class="num">Usage</th><th>Statut</th></tr></thead>
       <tbody>${displayPlayers.map((player, index) => `${tierSeparator(player, displayPlayers[index - 1], markStarters ? 11 : 10)}<tr${!markStarters && player.projection === best && best > 0 ? ' class="compare-best"' : ""}>
         <td>${tierChip(player.tier)}<strong>${escapeHtml(player.name)}</strong> <small style="color:var(--muted);">${escapeHtml(player.position || "?")}${player.nflTeam ? ` · ${escapeHtml(player.nflTeam)}` : ""}</small></td>
-        ${markStarters ? `<td>${player.starter ? "Titulaire" : "Banc"}</td>` : ""}
-        <td class="num"><strong>${player.projection ?? "—"}</strong></td>
-        <td class="num">${player.floor ?? "—"}</td>
-        <td class="num">${player.ceiling ?? "—"}</td>
-        <td class="num">${Number.isFinite(player.boomPct) ? `${player.boomPct} %` : "—"}</td>
-        <td class="num">${Number.isFinite(player.bustPct) ? `${player.bustPct} %` : "—"}</td>
-        <td>${matchupChip(player.matchup)}</td>
-        <td class="num">${player.rosPpg ?? "—"}</td>
-        <td class="num">${player.usageScore ?? "—"}${player.signal === "BUY_LOW" ? " 🟢" : player.signal === "SELL_HIGH" ? " 🔥" : ""}</td>
-        <td>${player.injuryStatus ? `<span class="tf-injury">${escapeHtml(player.injuryStatus)}</span>` : "OK"}</td>
+        ${markStarters ? `<td data-label="Rôle">${player.starter ? "Titulaire" : "Banc"}</td>` : ""}
+        <td class="num" data-label="Proj. semaine"><strong>${player.projection ?? "—"}</strong></td>
+        <td class="num" data-label="Plancher">${player.floor ?? "—"}</td>
+        <td class="num" data-label="Plafond">${player.ceiling ?? "—"}</td>
+        <td class="num" data-label="Boom">${Number.isFinite(player.boomPct) ? `${player.boomPct} %` : "—"}</td>
+        <td class="num" data-label="Bust">${Number.isFinite(player.bustPct) ? `${player.bustPct} %` : "—"}</td>
+        <td data-label="Matchup">${matchupChip(player.matchup)}</td>
+        <td class="num" data-label="ROS">${player.rosPpg ?? "—"}</td>
+        <td class="num" data-label="Usage">${player.usageScore ?? "—"}${player.signal === "BUY_LOW" ? " 🟢" : player.signal === "SELL_HIGH" ? " 🔥" : ""}</td>
+        <td data-label="Statut">${player.injuryStatus ? `<span class="tf-injury">${escapeHtml(player.injuryStatus)}</span>` : "OK"}</td>
       </tr>`).join("")}</tbody></table></div>`;
   }
 
   // Boom / Safe : quelle lineup jouer selon tes chances cette semaine (docs/prd-boom-bust-qb-usage.md).
-  function boomSafeCard(lineups) {
+  function boomSafeCard(lineups, players = []) {
+    const nameOf = id => players.find(player => String(player.sleeperId) === String(id))?.name || id;
     const label = { BOOM: "Boom (chercher le plafond)", SAFE: "Safe (sécuriser le plancher)", OPTIMAL: "Optimale (projection)" };
     const changes = (lineup, reference) => {
       const ids = new Set(lineup.slots.map(slot => slot.sleeperId));
@@ -1021,14 +1016,14 @@ export async function renderTradesPage(container) {
     };
     const row = (name, lineup, differs) => `<tr><td>${name}</td><td class="num">${lineup.projection}</td><td class="num">${lineup.floor}</td><td class="num">${lineup.ceiling}</td><td>${differs === false ? "Identique à l'optimale" : differs ? changes(lineup, lineups.optimal) : "—"}</td></tr>`;
     const mode = lineups.recommended || "OPTIMAL";
-    return `<div class="card" style="padding:16px 18px; margin:20px 0; border-left:4px solid var(--grass);">
+    return `<div style="padding:4px 0;">
       <strong>Lineup selon ton match :</strong> ${Number.isFinite(lineups.winPct) ? `${lineups.winPct} % de chances estimées (${lineups.optimal.projection} pts projetés contre ${lineups.opponent.projection}). ` : "adversaire de la semaine pas encore publié. "}Mode conseillé : <strong>${label[mode]}</strong>.
       <div class="table-wrap" style="margin-top:10px;"><table>
         <thead><tr><th>Lineup</th><th class="num">Projection</th><th class="num" title="Somme des planchers individuels (prudent : tous les joueurs ne ratent pas leur semaine en même temps)">Σ planchers</th><th class="num" title="Somme des plafonds individuels">Σ plafonds</th><th>Changements vs optimale</th></tr></thead>
         <tbody>${row("Actuelle", lineups.current)}${row("Optimale projetée (théorique)", lineups.optimal, false)}${lineups.boomDiffers ? row("Boom", lineups.boom, true) : ""}${lineups.safeDiffers ? row("Safe", lineups.safe, true) : ""}</tbody>
       </table></div>
       ${lineups.identicalReason ? `<p>${escapeHtml(lineups.identicalReason)}</p>` : ""}
-      ${lineups.playable ? `<p><strong>Pool encore jouable :</strong> ${lineups.playable.optimal.projection} pts projetés. ${escapeHtml(lineups.playable.note)}</p><p>${escapeHtml(lineups.playable.identicalReason || "Boom/Safe distincts dans le pool encore jouable.")} Exclus : ${lineups.playable.excluded.map(p => `${escapeHtml(p.sleeperId)} (${escapeHtml(p.reason)})`).join(", ") || "aucun"}.</p>${[["Optimale jouable", lineups.playable.optimal], ...(lineups.playable.boomDiffers ? [["Boom jouable", lineups.playable.boom]] : []), ...(lineups.playable.safeDiffers ? [["Safe jouable", lineups.playable.safe]] : [])].map(([title, lineup]) => `<p><strong>${title}</strong> : ${lineup.slots.map(slot => `${escapeHtml(slot.slot)} : ${escapeHtml(slot.name)}`).join(" · ")}</p>`).join("")}` : ""}
+      ${lineups.playable ? `<p><strong>Pool encore jouable :</strong> ${lineups.playable.optimal.projection} pts projetés. ${escapeHtml(lineups.playable.note)}</p><p>${escapeHtml(lineups.playable.identicalReason || "Boom/Safe distincts dans le pool encore jouable.")} Exclus : ${lineups.playable.excluded.map(p => `${escapeHtml(nameOf(p.sleeperId))} (${escapeHtml(p.reason)})`).join(", ") || "aucun"}.</p>${[["Optimale jouable", lineups.playable.optimal], ...(lineups.playable.boomDiffers ? [["Boom jouable", lineups.playable.boom]] : []), ...(lineups.playable.safeDiffers ? [["Safe jouable", lineups.playable.safe]] : [])].map(([title, lineup]) => `<p><strong>${title}</strong> : ${lineup.slots.map(slot => `${escapeHtml(slot.slot)} : ${escapeHtml(slot.name)}`).join(" · ")}</p>`).join("")}` : ""}
       <small style="color:var(--muted);">Plancher / plafond = 20e / 80e percentile, calibrés sur 31 000 matchs réels (2021–2025). Outsider (&lt; 40 %) : vise le plafond ; favori (&gt; 60 %) : sécurise le plancher. Estimation Adineu.</small>
     </div>`;
   }

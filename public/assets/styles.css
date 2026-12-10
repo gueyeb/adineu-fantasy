@@ -872,6 +872,33 @@ td.num.negative { color: var(--red); font-weight: 800; }
 .fa-table td { overflow-wrap: anywhere; vertical-align: top; }
 /* Engine notes (profile, trend, re-evaluation) are sentences: let them wrap inside the player column. */
 .fa-table td:first-child { white-space: normal; }
+/* Start/Sit, ADIN-19 lot C: the week's changes first (start-sit-view.js). */
+.ss-changes { padding: 16px 18px; margin-bottom: 16px; border-left: 4px solid var(--grass); }
+.ss-changes-none, .ss-changes-unknown { border-left-color: var(--line); }
+.ss-changes h3 { margin: 0 0 6px; font-size: 1.1rem; }
+.ss-changes p { margin: 0 0 10px; }
+.ss-bars { display: grid; gap: 6px; margin: 0 0 12px; }
+.ss-bar { display: grid; grid-template-columns: 72px 1fr auto; align-items: center; gap: 8px; font-size: .8rem; }
+.ss-bar i { display: block; height: 10px; border-radius: 3px; background: var(--muted); }
+.ss-bar-best i { background: var(--grass); }
+.ss-change-list { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 8px; }
+.ss-change { display: grid; grid-template-columns: 64px 1fr 1fr auto; gap: 4px 12px; align-items: baseline; padding: 8px 0; border-top: 1px solid var(--line); }
+.ss-change small { display: block; font-size: .65rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.ss-change-slot { font-weight: 800; color: var(--grass); }
+.ss-change-gain { color: var(--grass); white-space: nowrap; }
+.ss-change .ss-change-note { grid-column: 1 / -1; text-transform: none; letter-spacing: 0; font-size: .75rem; color: var(--gold); }
+.ss-source { color: var(--muted); }
+@media (max-width: 640px) {
+  .ss-change { grid-template-columns: 1fr 1fr; }
+  .ss-change-slot { grid-column: 1; }
+  .ss-change-gain { grid-column: 2; grid-row: 1; text-align: right; }
+  .ss-table table { min-width: 0; }
+  .ss-table thead { display: none; }
+  .ss-table tbody tr:not(.value-tier-separator) { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 10px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .ss-table tbody td { display: block; padding: 0; border: 0; text-align: left; white-space: normal; }
+  .ss-table tbody td:first-child { grid-column: 1 / -1; }
+  .ss-table tbody td[data-label]::before { content: attr(data-label); display: block; font-size: .65rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+}
 .fa-pos-block { border-bottom: 1px solid var(--line); }
 .fa-pos-block > summary { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; cursor: pointer; padding: 10px 0; list-style: none; }
 .fa-pos-block > summary::-webkit-details-marker { display: none; }
