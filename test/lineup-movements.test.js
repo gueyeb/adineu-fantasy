@@ -60,3 +60,21 @@ test('old rows without identifiers preserve names without guessing a rotation', 
   const text = formatLineupMovements({ changes: [{ slot: 'RB', in: { name: 'Bench' }, out: { name: 'Starter' }, gain: 2 }] });
   assert.match(text[0], /Bench à la place de Starter/);
 });
+
+test('a pure slot permutation of the same starters is not a movement (WR1/WR2 swap, S14 2026)', () => {
+  const swap = [
+    { slot: 'WR1', in: { sleeperId: 'burden', name: 'Luther Burden' }, out: { sleeperId: 'moore', name: 'DJ Moore' }, gain: 0.4 },
+    { slot: 'WR2', in: { sleeperId: 'moore', name: 'DJ Moore' }, out: { sleeperId: 'burden', name: 'Luther Burden' }, gain: -0.4 }
+  ];
+  const te = { slot: 'TE', in: { sleeperId: 'strange', name: 'Brenton Strange' }, out: { sleeperId: 'schultz', name: 'Dalton Schultz' }, gain: 1.2 };
+  assert.deepEqual(groupLineupMovements(swap), []);
+  const lines = formatLineupMovements({ changes: [...swap, te] });
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /^Optimiser TE — Brenton Strange à la place de Dalton Schultz \(\+1.2/);
+  assert.doesNotMatch(lines.join('\n'), /aucun joueur/);
+});
+
+test('a move that starts a Questionable player names the benched starter as fallback', () => {
+  const [line] = formatLineupMovements({ changes: [{ slot: 'TE', in: { sleeperId: 's', name: 'Brenton Strange', injuryStatus: 'Questionable' }, out: { sleeperId: 'd', name: 'Dalton Schultz' }, gain: 1.2 }] });
+  assert.match(line, /Brenton Strange Questionable : confirmer au rapport des inactifs \(~90 min avant le match\) ; Dalton Schultz en repli$/);
+});

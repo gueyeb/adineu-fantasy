@@ -13,6 +13,9 @@ import { formatCoherenceWarnings } from "../public/assets/decision-coherence.js"
 import { classifyWaiverDecision } from "../public/assets/waiver-model.js";
 import { compactAuction } from "../public/assets/faab-auction.js";
 import { ownerTag } from "../public/assets/manager-identity.js";
+import { buildHandcuffContingency, formatHandcuffContingency, locateStarterHandcuffs, formatStarterHandcuffs } from "../public/assets/handcuff-value.js";
+import { GENERAL_SETTINGS_2026 } from "../public/assets/league-settings.js";
+import { LAST_FANTASY_WEEK } from "../public/assets/decision-horizons.js";
 
 // Last qualifying spots counted as the bubble for playoff urgency (8th of 8 is not safe).
 export const BUBBLE_SPOTS = 2;
@@ -246,7 +249,7 @@ export function buildDecisionContext({ context, playerValues = {}, statuses = ne
     available.filter(player => player.recommendedAction === action)
       .sort((a, b) => b.immediateValue - a.immediateValue || b.strategicUpside - a.strategicUpside).slice(0, action === "IGNORE" ? 4 : 6)
   ]));
-  return {
+  const decisionContext = {
     ...context,
     mode: "decision",
     league: { ...context.league, waiverSchedule: waivers?.waiverSchedule ?? null, waiverClear: formatWaiverSchedule(waivers?.waiverSchedule) },
@@ -283,6 +286,7 @@ export function buildDecisionContext({ context, playerValues = {}, statuses = ne
     immediateUpgrades,
     upsideStashes,
     waiverActions,
+    starterHandcuffs: [],
     modelCoverage: waivers ? {
       degraded: Boolean(waivers.degraded),
       projections: waivers.coverage?.projectionWeeks || null,
@@ -290,6 +294,11 @@ export function buildDecisionContext({ context, playerValues = {}, statuses = ne
       playerIndex: Boolean(waivers.coverage?.playersIndex)
     } : { degraded: true, projections: null, usageStats: null, playerIndex: false }
   };
+  // Display only: where each starting RB's backup sits and what he would add if the starter is out.
+  decisionContext.starterHandcuffs = locateStarterHandcuffs(
+    [...enrichedTeam.starters.map(entry => entry.player), ...enrichedTeam.bench].filter(Boolean),
+    { leagueTeams: decisionContext.leagueTradeIntelligence?.teams || [], freeAgents: available });
+  return decisionContext;
 }
 
 function metric(value, suffix = "") {
@@ -388,6 +397,12 @@ export function formatDecisionContext(context) {
     lines.push(`Optimization opportunities: ${movementLines.length}`);
     lines.push(...movementLines);
   }
+
+  lines.push("", "HANDCUFFS — PROTECTION DES TITULAIRES (affichage seul, hors gain)");
+  const playoffWeeks = Array.from({ length: LAST_FANTASY_WEEK - GENERAL_SETTINGS_2026.playoffWeekStart + 1 }, (_, i) => GENERAL_SETTINGS_2026.playoffWeekStart + i);
+  const rosterPlayers = [...context.myTeam.starters.map(entry => entry.player), ...context.myTeam.bench].filter(Boolean);
+  lines.push(...formatHandcuffContingency(buildHandcuffContingency(rosterPlayers, { weeks: playoffWeeks })));
+  lines.push(...formatStarterHandcuffs(context.starterHandcuffs || []));
 
   lines.push("", "NEXT MATCHUP");
   if (!context.nextMatchup) {

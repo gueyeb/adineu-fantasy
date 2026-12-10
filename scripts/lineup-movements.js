@@ -25,7 +25,8 @@ export function groupLineupMovements(changes = []) {
       gain: covered ? Number(assignments.reduce((sum, row) => sum + row.gain, 0).toFixed(1)) : null,
       covered, fillsEmptySlot: assignments.some(row => !row.out) });
   }
-  return groups;
+  // Same starters, different slots (WR1 <-> WR2): the total cannot change, so it is not a move to make.
+  return groups.filter(group => group.fillsEmptySlot || group.entering.length || group.leaving.length);
 }
 
 export function formatLineupMovements(optimal) {
@@ -36,7 +37,10 @@ export function formatLineupMovements(optimal) {
     const delta = group.gain === null ? 'gain non vérifié' : `${group.gain >= 0 ? '+' : ''}${group.gain} pts projetés au total`;
     const scope = group.assignments.length === 1 ? group.assignments[0].slot : 'la lineup';
     const label = group.fillsEmptySlot ? `Compléter ${scope}` : close ? `Choix proche — ${scope}` : `Optimiser ${scope}`;
+    // A move that starts a Questionable player keeps the benched starter as the explicit fallback.
+    const uncertain = group.entering.filter(player => (player.injuryStatus ?? player.injury_status) === 'Questionable');
+    const fallback = uncertain.length ? ` · ${names(uncertain)} Questionable : confirmer au rapport des inactifs (~90 min avant le match)${group.leaving.length ? ` ; ${names(group.leaving)} en repli` : ''}` : '';
     const assignment = group.assignments.map(row => `${row.slot}: ${row.in?.name || 'slot vide'}`).join(' ; ');
-    return `${label} — ${names(group.entering)}${group.leaving.length ? ` à la place de ${names(group.leaving)}` : ''} (${delta}) ; ${group.type === 'COUPLED_ROTATION' ? 'rotation couplée : ' : ''}${assignment}${close ? ' · santé/rôle à confirmer ; conserver le titulaire comme repli si disponible' : ' · vérifier disponibilité et verrouillage avant changement'}`;
+    return `${label} — ${names(group.entering)}${group.leaving.length ? ` à la place de ${names(group.leaving)}` : ''} (${delta}) ; ${group.type === 'COUPLED_ROTATION' ? 'rotation couplée : ' : ''}${assignment}${fallback || (close ? ' · santé/rôle à confirmer ; conserver le titulaire comme repli si disponible' : ' · vérifier disponibilité et verrouillage avant changement')}`;
   });
 }
