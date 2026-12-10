@@ -53,6 +53,8 @@ import { timingSafeEqual, createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 
 import { buildCoachSos, formatCoachSos, formatCoachSosBrief } from "./scripts/sos-coach.js";
+import { getExpertRos as fetchExpertRos } from "./scripts/expert-ros.js";
+import { buildExpertConsensus, formatExpertConsensus } from "./public/assets/expert-consensus.js";
 import { fitTelegramMessage } from "./scripts/telegram-message.js";
 import { coachDecisionState, diffCoachStates, formatCoachDelta, kickoffLookup } from "./scripts/coach-delta.js";
 
@@ -131,6 +133,8 @@ export function createAppServer({
   analyze = analyzeTrades,
   getContext = getLeagueContext,
   getPlayoffContext = getContext === getLeagueContext ? getPlayoffDecisionContext : async () => null,
+  // Private expert ROS consensus: real fetch only with the real league context (tests never hit the network).
+  getExpertRos = getContext === getLeagueContext ? fetchExpertRos : async () => null,
   getFreeAgents = getFreeAgentsDefault,
   getInjuryStatuses = getInjuryStatusesDefault,
   getPlayersIndex = getPlayersIndexDefault,
@@ -791,9 +795,17 @@ export function createAppServer({
         const decisionContext = buildDecisionContext({ context, playerValues, statuses: playerStatuses, waivers: freeAgents, lineup, matchup, playoffContext });
         const plan = buildCoachPlan({ decisionContext, trades, preferences });
         plan.sos = buildCoachSos({ context, waivers: freeAgents, bundle: await loadSos().catch(() => null), rbBundle: await loadSos('RB').catch(() => null) });
+        // Complementary signal only (ADIN-22): never alters the plan, never published outside the Coach.
+        plan.expertConsensus = buildExpertConsensus({
+          ros: await getExpertRos({ season: LEAGUE_METADATA_2026.season }).catch(() => null),
+          boardRows: Object.values(freeAgents.byPosition || {}).flat(),
+          rosteredIds: new Set([...(context.myTeam?.starters || []).map(entry => entry.player?.sleeperId), ...(context.myTeam?.bench || []), ...(context.myTeam?.ir || []),
+            ...(decisionContext.leagueTradeIntelligence?.teams || []).flatMap(team => [...(team.declaredStarters || []).map(slot => slot.player), ...(team.bench || []), ...(team.ir || [])])]
+            .map(player => (player && typeof player === "object" ? player.sleeperId : player)).filter(id => id != null).map(String))
+        });
         // Bearer = automation: refuse. The signed-in page still shows the plan with its warning.
         if (apiAuthorized && refuseUnpublishable(response, plan.coherence)) return;
-        const detailMessage = formatCoachPlan(plan) + formatCoachSos(plan.sos);
+        const detailMessage = formatCoachPlan(plan) + formatCoachSos(plan.sos) + formatExpertConsensus(plan.expertConsensus);
         // Bearer = n8n → Telegram (4096 max): readable bulletin, full text kept in detailMessage.
         if (apiAuthorized) {
           // The Tuesday bulletin's trade option joins that week's plan (first write wins) for the "et si ?" journal.

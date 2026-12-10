@@ -39,3 +39,9 @@ Après 4 semaines : savoir, par poste, si Sleeper/Adineu bat le consensus Fantas
 ## Approche technique
 
 Module pur `public/assets/expert-benchmark.js` (parse, rapprochement, métriques) ; `scripts/expert-benchmark.js` (capture, stockage, notation) ; route job `POST /api/model/experts/capture` (bearer `MODEL_JOB_TOKEN`) ; notation appelée par `runWeeklyJob`. Tests sur fixtures, aucun réseau.
+
+## ROS consensus in the private Coach (10/12/2026, ADIN-22)
+
+- `scripts/expert-ros.js` fetches FantasyPros ROS PPR pages (QB, RB, WR, TE) live, 6 h in-process cache, nothing stored; a failed fetch is not cached. `public/assets/expert-consensus.js` validates the contract (`ranking_type_name: ros`, season, position, PPR) and matches name + team + position to exactly one Sleeper player (never a name alone).
+- `buildExpertConsensus` lists free agents the experts rank as startable (`ROS_DIVERGENCE_TOP_N`: QB 14, RB 30, WR 36, TE 14 — uncalibrated) that the engine leaves off the board, classifies IGNORE/UNDETERMINED or finds no positive net gain for. `affectsDecision: false`: no projection, gain, bid or class changes.
+- Shown only in `/api/coach` (`plan.expertConsensus`, `detailMessage`), never in the Telegram `message`, `/api/context` (public) or any public page. 10/12 live check: 367 ranks matched (11 unmatched), no divergence (best free agents sit just outside the thresholds: QB15, TE16, WR41).
