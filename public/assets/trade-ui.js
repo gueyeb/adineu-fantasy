@@ -3,10 +3,10 @@ import { renderRecentTransactions } from "./transaction-view.js?v=76b996b5b8";
 import { renderTradeImpact, tradeImpactScale } from "./trade-card-view.js?v=eded601885";
 import { renderLineupChanges } from "./start-sit-view.js?v=587fd29d5d";
 import { renderWaiverDecisionBoard, waiverAvailabilityLabel } from "./waiver-decision-view.js?v=bb896a5c85";
-import { formatTradeTiming, formatTradeWeekFrame } from "./trade-timing.js?v=78365de8af";
+import { formatTradeTiming, formatTradeWeekFrame, formatTradeWindowNotice, tradeWindowStatus } from "./trade-timing.js?v=1f928c0f6b";
 import { formatWaiverSchedule } from "./waiver-schedule.js?v=967a249e30";
-import { normalizeTradeIntent, tradeIntentStorageKey, targetWeekTradeImpact, compareTargetWeekImpacts, LAST_TRADE_TARGET_WEEK } from "./trade-target.js?v=8b3a185bbb";
-import { buildLeagueRosterSnapshot, buildLeagueTradeIntelligence } from "./league-trade-intelligence.js?v=83b987b086";
+import { normalizeTradeIntent, tradeIntentStorageKey, targetWeekTradeImpact, compareTargetWeekImpacts, LAST_TRADE_TARGET_WEEK } from "./trade-target.js?v=4eaa5fff7c";
+import { buildLeagueRosterSnapshot, buildLeagueTradeIntelligence } from "./league-trade-intelligence.js?v=05f3375c95";
 import { tierChip, tierSeparator } from "./tier-view.js?v=d3a45b4046";
 /**
  * Adineu Fantasy — Interface Utilisateur Trade Hub
@@ -18,7 +18,7 @@ import { buildTiers } from "./value-tiers.js?v=32f5359873";
 import { buildWaiverDisplayTiers } from "./waiver-board.js?v=8889a568a8";
 
 import { calculatePlayerTradeValue, calculatePlayerTradeProfile, evaluateTrade } from "./trade-value.js?v=2c9caa87cf";
-import { diagnoseRoster, findTradeProposals, findCounterOffers, MAX_PRIMARY_TRADE_OFFERS } from "./trade-recommender.js?v=4b114cb1e6";
+import { diagnoseRoster, findTradeProposals, findCounterOffers, MAX_PRIMARY_TRADE_OFFERS } from "./trade-recommender.js?v=2487ab1955";
 import { addToWatchlist, removeFromWatchlist, REASON_MAX } from "./war-room.js?v=e9eae48675";
 import { loadWatchlist, saveWatchlist } from "./war-room-store.js?v=679685c790";
 import { PLAYER_STATUSES, playerKey, playerStatus } from "./trade-preferences.js?v=c5fec5ce56";
@@ -31,7 +31,7 @@ import { resolveOperationalWeek } from "./nfl-week.js?v=8f9fa3f5b2";
 import { listRosterIdentities } from "./roster-view.js?v=120de9d74d";
 import { calculateFaabRemaining } from "./team-metrics.js?v=e47db97055";
 import { compactAuction, formatAuction } from "./faab-auction.js?v=1eea51c520";
-import { buildProjectedLineup, restOfSeasonEstimate } from "./trade-score.js?v=890c092820";
+import { buildProjectedLineup, restOfSeasonEstimate } from "./trade-score.js?v=7c8a9fb427";
 
 import { SLEEPER_API, SLEEPER_LEAGUE_ID, sleeperGet } from "./sleeper-client.js?v=3f75d48ec5";
 const SUPABASE_URL = "https://juosrzsffvjprqhdyado.supabase.co";
@@ -102,6 +102,12 @@ export async function renderTradesPage(container) {
   const playerValues = valuesResponse.players || {};
   const projectionsByWeek = valuesResponse.projectionsByWeek || {};
   const timingContext = valuesResponse.timingContext || null;
+  // Deadline from the league's Sleeper settings (trade_deadline / disable_trades), never a constant.
+  const tradeWindowBanner = () => {
+    const window = tradeWindowStatus(timingContext, currentWeek);
+    const notice = formatTradeWindowNotice(window);
+    return notice ? `<div class="card trade-window-notice trade-window-${window.status.toLowerCase()}" role="status">${escapeHtml(notice)}</div>` : "";
+  };
 
   try {
     const [rosterData, userData, nflState] = await Promise.all([
@@ -258,6 +264,7 @@ export async function renderTradesPage(container) {
 
     content.innerHTML = `
       <div class="shell">
+        ${tradeWindowBanner()}
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:16px; margin-bottom:28px;">
           <div style="min-width:0; max-width:100%;">
             <label for="roster-select" style="font-size:0.78rem; text-transform:uppercase; letter-spacing:0.1em; color:var(--muted); font-weight:700; display:block; margin-bottom:6px;">Équipe analysée :</label>
@@ -314,7 +321,7 @@ export async function renderTradesPage(container) {
         <p class="note">Sélection expérimentale : gain minimum 1,5 pt/sem, protection premium/Keep sous 2 pts/sem. Les scénarios à faible gain, sans gain adverse ou avec données insuffisantes restent en exploration. Premium = valeur ≥ 70 ou rang expert ≤ 24. Shop lève cette protection, en conservant les autres critères.</p>
         ${proposals.length === 0 ? `
           <div class="card" style="padding:24px; text-align:center; color:var(--muted);">
-            Aucun trade ne satisfait les critères de cette vue. Un résultat vide est possible ; consulte les autres vues pour explorer le marché.
+            ${tradeWindowStatus(timingContext, currentWeek).status === "CLOSED" ? "Aucune proposition : la date limite des trades est passée, plus aucun échange n’est possible cette saison." : "Aucun trade ne satisfait les critères de cette vue. Un résultat vide est possible ; consulte les autres vues pour explorer le marché."}
           </div>
         ` : `
           <p class="note" style="margin:0 0 8px;">Compare le gain estimé de lineup et la valeur d’échange pour chaque équipe.</p><details class="method-note"><summary>Comment lire les gains et le marché</summary><div><p>Gains = moyenne hebdo de la <strong>lineup optimale</strong> projetée, semaines ${currentWeek ?? "?"}→${GENERAL_SETTINGS_2026.playoffWeekStart - 1} (projections Sleeper + usage, blessures et byes inclus). « Marché » compare la valeur d'échange des deux côtés. Estimations Adineu, pas des garanties.</p></div></details>
@@ -431,6 +438,7 @@ export async function renderTradesPage(container) {
 
     content.innerHTML = `
       <div class="shell">
+        ${tradeWindowBanner()}
         <datalist id="calc-players-datalist">
           ${allPlayers.map(p => {
             const prof = calculatePlayerTradeProfile(p);

@@ -12,7 +12,7 @@ import {
   sleeperManager
 } from "./rivalry-week.js?v=adb53f3728";
 import { accountNote, describeIdentity, managerLabel, teamLabel } from "./manager-identity.js?v=7f451cdf4d";
-import { renderTradesPage } from "./trade-ui.js?v=b9eff6af9e";
+import { renderTradesPage } from "./trade-ui.js?v=a2a5dd5bcb";
 import { renderMatchupsHub } from "./matchups-live.js?v=fe47c4aa9e";
 import { calculatePlayoffRace } from "./playoff-race.js?v=4133a5df17";
 import { calculateLuck, calculateRankHistory } from "./standings-luck.js?v=0664490db9";

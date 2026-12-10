@@ -102,3 +102,25 @@ export function formatTradeWeekFrame(frame) {
   const absent = frame.players.filter(row => row.reason === "NO_NFL_TEAM");
   return `${head} (conditionnelle : accord maintenant, revue modélisée).${late.length ? ` Reste à l’ancienne équipe avant : ${late.slice(0, 4).map(row => `${row.name} S${row.firstAffectableWeek}`).join(", ")}.` : ""}${absent.length ? ` Sans équipe NFL, compté 0 : ${absent.map(row => row.name).join(", ")}.` : ""} Exécution non confirmée.`;
 }
+
+/**
+ * Trade window from the league's Sleeper settings (timingContext from /api/player-values):
+ * CLOSED once the current week is past `trade_deadline` (Sleeper allows trades through that week),
+ * DISABLED when the league turned trades off, UNKNOWN without readable settings, never guessed.
+ */
+export function tradeWindowStatus(context, currentWeek) {
+  if (!context) return { status: "UNKNOWN", deadlineWeek: null };
+  const deadlineWeek = Number.isInteger(context.deadlineWeek) && context.deadlineWeek > 0 ? context.deadlineWeek : null;
+  if (context.disabled === true) return { status: "DISABLED", deadlineWeek };
+  if (deadlineWeek !== null && Number.isInteger(currentWeek)) {
+    return { status: currentWeek > deadlineWeek ? "CLOSED" : "OPEN", deadlineWeek, weeksLeft: Math.max(0, deadlineWeek - currentWeek) };
+  }
+  return { status: "UNKNOWN", deadlineWeek };
+}
+
+export function formatTradeWindowNotice(window) {
+  if (window?.status === "CLOSED") return `Date limite des trades passée : la ligue autorisait les échanges jusqu’à la semaine ${window.deadlineWeek} (réglage Sleeper). Aucun trade n’est possible avant la saison prochaine ; les outils restent consultables à titre d’analyse.`;
+  if (window?.status === "DISABLED") return "Trades désactivés dans les réglages Sleeper de la ligue : les propositions restent à titre d’analyse.";
+  if (window?.status === "OPEN" && window.weeksLeft === 0) return `Dernière semaine de trades : date limite en semaine ${window.deadlineWeek} (réglage Sleeper).`;
+  return "";
+}
