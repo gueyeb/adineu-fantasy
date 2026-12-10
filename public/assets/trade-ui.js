@@ -1,5 +1,6 @@
 import { rosterOptionLabel } from "./manager-identity.js?v=7f451cdf4d";
 import { renderRecentTransactions } from "./transaction-view.js?v=76b996b5b8";
+import { renderTradeImpact, tradeImpactScale } from "./trade-card-view.js?v=eded601885";
 import { renderLineupChanges } from "./start-sit-view.js?v=587fd29d5d";
 import { renderWaiverDecisionBoard, waiverAvailabilityLabel } from "./waiver-decision-view.js?v=bb896a5c85";
 import { formatTradeTiming, formatTradeWeekFrame } from "./trade-timing.js?v=78365de8af";
@@ -318,7 +319,8 @@ export async function renderTradesPage(container) {
         ` : `
           <p class="note" style="margin:0 0 8px;">Compare le gain estimé de lineup et la valeur d’échange pour chaque équipe.</p><details class="method-note"><summary>Comment lire les gains et le marché</summary><div><p>Gains = moyenne hebdo de la <strong>lineup optimale</strong> projetée, semaines ${currentWeek ?? "?"}→${GENERAL_SETTINGS_2026.playoffWeekStart - 1} (projections Sleeper + usage, blessures et byes inclus). « Marché » compare la valeur d'échange des deux côtés. Estimations Adineu, pas des garanties.</p></div></details>
           <div class="tf-grid">
-            ${proposals.map((p, index) => {
+            ${proposals.map((p, index, all) => {
+              const impactScale = tradeImpactScale(all.map(row => row.recommendationScore));
               const score = p.recommendationScore;
               const delta = value => value === null ? "—" : `${value > 0 ? "+" : ""}${value}`;
               const badge = { HANDCUFF_INSURANCE: ["gold", "🔒 Menotte"], WIN_WIN: ["grass", "🤝 Win-win"], CONSOLIDATION: ["", "⚡ Consolidation"], LINEUP_UPGRADE: ["", "📈 Upgrade lineup"] }[p.category] || ["", "À étudier"];
@@ -337,14 +339,12 @@ export async function renderTradesPage(container) {
                     <div><span class="chip ${badge[0] ? `chip-${badge[0]}` : ""}">${badge[1]}</span><h4>${escapeHtml(p.partnerName)}</h4></div>
                     <span class="chip chip-${market[0]}">${escapeHtml(market[1])}</span>
                   </header>
-                  <div class="trade-impact-grid">
-                    <div><small>Ta lineup</small><strong>${delta(score.my_lineup_delta)} <em>pts/sem</em></strong></div>
-                    <div><small>Sa lineup</small><strong>${delta(score.their_lineup_delta)} <em>pts/sem</em></strong></div>
-                  </div>
+                  ${renderTradeImpact(score, { partnerName: p.partnerName, scale: impactScale })}
                   <div class="tf-sides">
                     <div class="tf-side tf-give"><span class="tf-label">Tu cèdes</span>${p.give.map(playerLine).join("")}<small class="tf-value">Valeur marché ${p.evaluation.sideA.netTotal}</small></div>
                     <div class="tf-side tf-receive"><span class="tf-label">Tu reçois</span>${p.receive.map(playerLine).join("")}<small class="tf-value">Valeur marché ${p.evaluation.sideB.netTotal}</small></div>
                   </div>
+                  <details class="tc-details"><summary>Détails, hypothèses et lineups simulées</summary>
                   <p class="tf-status">Structure estimée <strong>${escapeHtml(score.tradeability)}</strong> · Fiabilité du calcul <strong>${{ HIGH: "bonne", MEDIUM: "moyenne", LOW: "faible" }[score.calculationReliability || score.confidence]}</strong>${score.usageAdjustment ? ` · Usage ${score.usageAdjustment > 0 ? "+" : ""}${score.usageAdjustment}` : ""}</p>
                   <p class="note">Couverture des données et hypothèses du calcul ; aucune probabilité d’acceptation.</p>
                   ${score.lineupChanges?.theirs?.length ? `<p class="note">Changements simulés chez le partenaire : ${score.lineupChanges.theirs.map(change => `${escapeHtml(change.slot)} : ${escapeHtml(change.before)} → ${escapeHtml(change.after)}`).join(" · ")}. Les coupes et blessures restent à examiner.</p>` : ""}
@@ -359,6 +359,7 @@ export async function renderTradesPage(container) {
                   ${p.weekFrame ? `<p class="note">${escapeHtml(formatTradeWeekFrame(p.weekFrame))}</p>` : ""}
                   ${intent.targetWeek !== null ? `<p class="note">S${intent.targetWeek} : ${p.targetWeekImpact.myDelta === null ? "gain non disponible (projections, disponibilité ou fenêtre insuffisantes)" : `toi ${delta(p.targetWeekImpact.myDelta)}, partenaire ${delta(p.targetWeekImpact.theirDelta)} pts estimés`}. Scénario de lineup avant match. ${escapeHtml(formatTradeTiming(p.targetWeekImpact.lineupTiming?.status === "BLOCKED" ? p.targetWeekImpact.lineupTiming : p.targetWeekImpact.timing))}</p>` : ""}
                   <p class="note">Intérêt adverse : ${score.their_lineup_delta > 0 ? `gain estimé de lineup de +${score.their_lineup_delta} pts/sem` : "aucun gain de lineup démontré"}. Estimation Adineu, sans probabilité d’acceptation.</p>
+                  </details>
                   <div id="counter-offers-${index}" aria-live="polite"></div>
                   <div class="tf-actions">
                     <button type="button" class="counter-offer-btn filter-btn" data-index="${index}">Contre-offres</button>

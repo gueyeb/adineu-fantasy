@@ -872,6 +872,24 @@ td.num.negative { color: var(--red); font-weight: 800; }
 .fa-table td { overflow-wrap: anywhere; vertical-align: top; }
 /* Engine notes (profile, trend, re-evaluation) are sentences: let them wrap inside the player column. */
 .fa-table td:first-child { white-space: normal; }
+/* Trade Finder, ADIN-19 lot B1: diverging lineup bars centred on zero (trade-card-view.js). */
+.tc-impact { margin: 10px 0 12px; }
+.tc-summary { margin: 0 0 8px; font-weight: 700; }
+.tc-bars { display: grid; gap: 6px; }
+.tc-bar { display: grid; grid-template-columns: minmax(64px, 30%) 1fr 56px; align-items: center; gap: 8px; font-size: .8rem; }
+.tc-bar-label { overflow-wrap: anywhere; }
+.tc-mine .tc-bar-label { font-weight: 800; }
+.tc-track { position: relative; height: 12px; border-radius: 3px; background: var(--paper-soft); }
+.tc-track::after { content: ""; position: absolute; left: 50%; top: -3px; bottom: -3px; width: 1px; background: var(--muted); }
+.tc-track i { position: absolute; top: 0; bottom: 0; border-radius: 3px; }
+.tc-track i.tc-pos { background: var(--grass); }
+.tc-track i.tc-neg { background: var(--red); }
+.tc-bar b { text-align: right; white-space: nowrap; }
+b.tc-pos { color: var(--grass); } b.tc-neg { color: var(--red); } b.tc-zero { color: var(--muted); }
+.tc-axis { color: var(--muted); font-size: .7rem; }
+.tc-reserves { margin: 8px 0 0; padding-left: 18px; font-size: .78rem; color: var(--gold); }
+.tc-details { margin: 8px 0; }
+.tc-details > summary { cursor: pointer; font-size: .8rem; color: var(--muted); }
 /* Start/Sit, ADIN-19 lot C: the week's changes first (start-sit-view.js). */
 .ss-changes { padding: 16px 18px; margin-bottom: 16px; border-left: 4px solid var(--grass); }
 .ss-changes-none, .ss-changes-unknown { border-left-color: var(--line); }
