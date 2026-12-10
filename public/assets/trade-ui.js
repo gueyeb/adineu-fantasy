@@ -1,6 +1,7 @@
 import { rosterOptionLabel } from "./manager-identity.js?v=7f451cdf4d";
 import { renderRecentTransactions } from "./transaction-view.js?v=76b996b5b8";
 import { renderTradeImpact, tradeImpactScale } from "./trade-card-view.js?v=eded601885";
+import { renderFreshness } from "./freshness.js?v=1e03edf4b4";
 import { renderLineupChanges } from "./start-sit-view.js?v=587fd29d5d";
 import { renderWaiverDecisionBoard, waiverAvailabilityLabel } from "./waiver-decision-view.js?v=bb896a5c85";
 import { formatTradeTiming, formatTradeWeekFrame, formatTradeWindowNotice, tradeWindowStatus } from "./trade-timing.js?v=1f928c0f6b";
@@ -33,7 +34,7 @@ import { calculateFaabRemaining } from "./team-metrics.js?v=e47db97055";
 import { compactAuction, formatAuction } from "./faab-auction.js?v=1eea51c520";
 import { buildProjectedLineup, restOfSeasonEstimate } from "./trade-score.js?v=7c8a9fb427";
 
-import { SLEEPER_API, SLEEPER_LEAGUE_ID, sleeperGet } from "./sleeper-client.js?v=3f75d48ec5";
+import { SLEEPER_API, SLEEPER_LEAGUE_ID, sleeperGet } from "./sleeper-client.js?v=7e417ce899";
 const SUPABASE_URL = "https://juosrzsffvjprqhdyado.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_7Bu9q2dKz0WEol94OGVhHw_xjSwHeHu";
 
@@ -853,6 +854,7 @@ export async function renderTradesPage(container) {
 
     let advisory = { alerts: [], message: "" };
     let startSit = null;
+    let advisorLoadedAt = null;
     const requestedRosterId = selectedRosterId;
     try {
       const [res, sitRes] = await Promise.all([
@@ -862,6 +864,7 @@ export async function renderTradesPage(container) {
       if (res.ok) advisory = await res.json();
       if (sitRes?.ok) startSit = await sitRes.json();
       if (startSit?.diagnosis) advisory.alerts = startSit.diagnosis.alerts;
+      advisorLoadedAt = new Date().toISOString();
     } catch (e) {
       console.warn("Impossible de charger le Start/Sit Advisor", e);
     }
@@ -911,6 +914,7 @@ export async function renderTradesPage(container) {
           </div>
           <button type="button" id="copy-advisor-btn" class="filter-btn" style="padding:8px 14px; font-size:0.75rem;">📋 Copier le rapport</button>
         </div>
+        ${renderFreshness(advisorLoadedAt, { source: "Lineup et projections Sleeper (serveur Adineu, cache ≤ 1 min)", verb: "chargés" })}
         ${renderLineupChanges(advisory.optimal, { week: advisory.week })}
         ${alertCards || `<div class="card" style="padding:24px; text-align:center; color:var(--muted);">✅ Aucune alerte : lineup complet, personne à risque signalé par Sleeper.</div>`}
         ${startSit ? `

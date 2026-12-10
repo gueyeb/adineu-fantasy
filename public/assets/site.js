@@ -1,5 +1,5 @@
 import { renderSosExplorer } from "./sos-explorer.js?v=a82891ac6f";
-import { renderPublicWeek } from "./public-week.js?v=ae29594f91";
+import { renderPublicWeek } from "./public-week.js?v=87ded3576f";
 import { buildSharedPlayoffContext } from "./playoff-context.js?v=f8c3def9a3";
 import { calculatePowerRankings, MINIMUM_COMPLETED_WEEKS, POWER_WEIGHTS } from "./power-rankings.js?v=b3edd84ff5";
 import {
@@ -12,12 +12,12 @@ import {
   sleeperManager
 } from "./rivalry-week.js?v=adb53f3728";
 import { accountNote, describeIdentity, managerLabel, teamLabel } from "./manager-identity.js?v=7f451cdf4d";
-import { renderTradesPage } from "./trade-ui.js?v=a2a5dd5bcb";
-import { renderMatchupsHub } from "./matchups-live.js?v=fe47c4aa9e";
+import { renderTradesPage } from "./trade-ui.js?v=25b280f14a";
+import { renderMatchupsHub } from "./matchups-live.js?v=acb9c437d6";
 import { calculatePlayoffRace } from "./playoff-race.js?v=4133a5df17";
 import { calculateLuck, calculateRankHistory } from "./standings-luck.js?v=0664490db9";
 import { resolveOperationalWeek } from "./nfl-week.js?v=8f9fa3f5b2";
-import { renderTeamsHub } from "./teams.js?v=eb3b018984";
+import { renderTeamsHub } from "./teams.js?v=ff678915cd";
 import { buildYahooRecordBook } from "./record-book.js?v=0ebb2a4e56";
 import { listRosterIdentities } from "./roster-view.js?v=120de9d74d";
 import { GENERAL_SETTINGS_2026 } from "./league-settings.js?v=886f353394";
@@ -34,7 +34,8 @@ const SUPABASE_URL = "https://juosrzsffvjprqhdyado.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_7Bu9q2dKz0WEol94OGVhHw_xjSwHeHu";
 const CURRENT_SEASON = 2026;
 import { buildSleeperTrades, buildTradeRanking, buildTradeRecords } from "./trade-ledger.js?v=4178df92fb";
-import { SLEEPER_API, SLEEPER_LEAGUE_ID, sleeperGet } from "./sleeper-client.js?v=3f75d48ec5";
+import { SLEEPER_API, SLEEPER_LEAGUE_ID, sleeperGet } from "./sleeper-client.js?v=7e417ce899";
+import { renderFreshness } from "./freshness.js?v=1e03edf4b4";
 
 const routes = [
   ["home", "/", "Accueil"],
@@ -266,6 +267,18 @@ async function loadLiveStandings() {
   return response.json();
 }
 
+// Last Sleeper → Supabase sync of the current season (seasons.updated_at, written by every sync run).
+async function loadSeasonSyncedAt() {
+  try {
+    const response = await fetch(`${SUPABASE_URL}/rest/v1/seasons?year=eq.${CURRENT_SEASON}&platform=eq.sleeper&select=updated_at`,
+      { headers: { apikey: SUPABASE_PUBLISHABLE_KEY, Authorization: `Bearer ${SUPABASE_PUBLISHABLE_KEY}` } });
+    if (!response.ok) return null;
+    return (await response.json())[0]?.updated_at ?? null;
+  } catch { return null; }
+}
+// Weekly sync (Tuesday): more than 8 days old means a missed run.
+const syncFreshness = syncedAt => renderFreshness(syncedAt, { source: "Résultats Sleeper (synchro hebdomadaire)", verb: "mis à jour", staleAfterSeconds: 8 * 86400 });
+
 // Shared Sleeper client: one request per path per page load (league, rosters, users, state…).
 function loadSleeperResource(path) {
   return sleeperGet(path);
@@ -457,11 +470,12 @@ async function renderStandings(data) {
       source.href = "https://sleeper.com/";
       source.textContent = "Source : Sleeper ↗";
       try {
-        const [rows, league, nflState, matchupRows] = await Promise.all([
+        const [rows, league, nflState, matchupRows, syncedAt] = await Promise.all([
           loadLiveStandings(),
           loadSleeperResource(`/league/${SLEEPER_LEAGUE_ID}`),
           loadSleeperResource("/state/nfl"),
-          loadSleeperMatchups()
+          loadSleeperMatchups(),
+          loadSeasonSyncedAt()
         ]);
         const expectedManagers = [...new Set(rows.map(row => row.owner_name).filter(Boolean))];
         const currentWeek = league.status === "in_season" && nflState.season_type === "regular" ? Number(nflState.week) : null;
@@ -469,7 +483,7 @@ async function renderStandings(data) {
         const history = calculateRankHistory(matchupRows, { currentWeek, expectedManagers });
         const power = calculatePowerRankings(matchupRows, { currentWeek, expectedManagers });
         const extras = { luck: new Map(luck.records.map(record => [record.manager, record.luck])), odds: new Map(), projectedRecords: new Map() };
-        content.innerHTML = `${standingsTable(rows, true, extras)}
+        content.innerHTML = `${syncFreshness(syncedAt)}${standingsTable(rows, true, extras)}
           <p class="note"><strong>Luck</strong> = victoires réelles − victoires attendues si tu avais affronté les 11 autres chaque semaine (all-play). Positif = chanceux. ${luck.ready ? "" : "Disponible après deux semaines complètes pour les 12 équipes."} <strong>Playoffs</strong> = estimation Adineu (simulation), jamais une donnée officielle Sleeper. <strong>Bilan projeté</strong> = moyenne V–D (–N si nécessaire) à S14, bilan actuel inclus.</p>
           <h3 style="margin:28px 0 8px;">Évolution du classement</h3>
           ${rankHistoryChart(history)}`;
@@ -1342,11 +1356,12 @@ async function computeLivePlayoffOdds(matchupRows, { ready, currentWeek, expecte
 }
 
 async function renderPowerRankings() {
-  const [league, nflState, standings, matchupRows] = await Promise.all([
+  const [league, nflState, standings, matchupRows, syncedAt] = await Promise.all([
     loadSleeperResource(`/league/${SLEEPER_LEAGUE_ID}`),
     loadSleeperResource("/state/nfl"),
     loadLiveStandings(),
-    loadSleeperMatchups()
+    loadSleeperMatchups(),
+    loadSeasonSyncedAt()
   ]);
   const draft = league.draft_id
     ? await loadSleeperResource(`/draft/${league.draft_id}`)
@@ -1413,6 +1428,7 @@ async function renderPowerRankings() {
 
     <section class="section power-ranking-section"><div class="shell">
       <div class="section-head"><div><p class="eyebrow">Indice de forme</p><h2>Le classement du présent.</h2></div><p>Les résultats comptent plus que le bruit. Le scoring et la dynamique récente départagent les bilans.</p></div>
+      ${syncFreshness(syncedAt)}
       ${rankingContent}
     </div></section>
 

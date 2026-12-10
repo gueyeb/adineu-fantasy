@@ -874,6 +874,12 @@ td.num.negative { color: var(--red); font-weight: 800; }
 .fa-table td:first-child { white-space: normal; }
 .trade-window-notice { padding: 12px 16px; margin-bottom: 18px; border-left: 4px solid var(--gold); font-weight: 600; }
 .trade-window-closed, .trade-window-disabled { border-left-color: var(--red); }
+/* Data freshness badges (freshness.js): when the figures were last read from their source. */
+.freshness { margin: 0 0 10px; font-size: .78rem; color: var(--muted); }
+.freshness span { color: var(--grass); margin-right: 2px; }
+.freshness-stale { color: var(--gold); font-weight: 700; }
+.freshness-stale span { color: var(--gold); }
+.matchup-refresh .freshness { margin: 0; font-size: .85rem; color: var(--ink); }
 /* Trade Finder, ADIN-19 lot B1: diverging lineup bars centred on zero (trade-card-view.js). */
 .tc-impact { margin: 10px 0 12px; }
 .tc-summary { margin: 0 0 8px; font-weight: 700; }

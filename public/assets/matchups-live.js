@@ -9,7 +9,8 @@ import { resolveOperationalWeek } from "./nfl-week.js?v=8f9fa3f5b2";
 import { estimateBaselineProjectedPpg } from "./trade-value.js?v=2c9caa87cf";
 import { estimatePregameWinProbability, pregameEstimatePresentation } from "./win-probability.js?v=71b4f153fa";
 
-import { SLEEPER_API, SLEEPER_LEAGUE_ID as DEFAULT_LEAGUE_ID, sleeperGet } from "./sleeper-client.js?v=3f75d48ec5";
+import { SLEEPER_API, SLEEPER_LEAGUE_ID as DEFAULT_LEAGUE_ID, sleeperGet, sleeperReadAt } from "./sleeper-client.js?v=7e417ce899";
+import { renderFreshness, tickFreshness } from "./freshness.js?v=1e03edf4b4";
 import { addToWatchlist, removeFromWatchlist, REASON_MAX } from "./war-room.js?v=e9eae48675";
 import { loadWatchlist, saveWatchlist } from "./war-room-store.js?v=679685c790";
 
@@ -355,7 +356,7 @@ export async function renderMatchupsHub(container, {
   <div id="matchups-panel-live" class="matchups-panel" role="tabpanel">
     <section class="section"><div class="shell">
       <div class="section-head matchup-live-head"><div><p class="eyebrow" id="live-eyebrow">Sleeper · semaine courante</p><h2>La ligue, en direct.</h2></div>
-        <div class="matchup-refresh"><small id="live-updated">Synchronisation…</small><button type="button" id="refresh-matchups">Actualiser</button></div>
+        <div class="matchup-refresh"><div id="live-updated"><p class="freshness">Synchronisation…</p></div><button type="button" id="refresh-matchups">Actualiser</button></div>
       </div>
       <p id="live-update-status" class="note" role="status"></p>
       <section class="live-standing-panel" id="live-standing-panel" aria-live="polite"></section>
@@ -478,7 +479,8 @@ export async function renderMatchupsHub(container, {
       }
       document.getElementById("live-nfl-games").innerHTML = renderNflLiveGames(report.nfl);
       showStandings();
-      document.getElementById("live-updated").textContent = `Données au ${new Date(report.asOf).toLocaleTimeString("fr-FR", { timeZone: "Europe/Paris" })} · Paris`;
+      // Live scores refresh every 30 s: older than 2 min means the refresh is failing.
+      document.getElementById("live-updated").innerHTML = renderFreshness(report.asOf, { source: "Scores Sleeper", staleAfterSeconds: 120 });
       document.getElementById("live-update-status").textContent = "";
     } catch {
       if (!container.isConnected) return;
@@ -511,7 +513,8 @@ export async function renderMatchupsHub(container, {
       const startedByRoster = week === currentWeek && liveReport?.week === week
         ? new Map((liveReport.matchups || []).flatMap(pair => pair.teams).map(team => [Number(team.rosterId), Boolean(team.started)]))
         : null;
-      target.innerHTML = renderMatchupCards(matchups, status, { readAt: new Date().toISOString(), startedByRoster });
+      const readAt = new Date().toISOString();
+      target.innerHTML = renderFreshness(readAt, { source: "Sleeper (matchups, projections)" }) + renderMatchupCards(matchups, status, { readAt, startedByRoster });
       document.getElementById("schedule-status").textContent = `${status} · ${matchups.length} affiches`;
     } catch (error) {
       target.innerHTML = `<div class="matchup-empty"><strong>Impossible de joindre Sleeper</strong><p>${escapeHtml(error.message)}. Réessayez dans quelques instants.</p></div>`;
@@ -528,7 +531,7 @@ export async function renderMatchupsHub(container, {
       const playerCatalog = ids.length ? await fetch(`/api/players?ids=${encodeURIComponent(ids.join(","))}`).then(r => r.ok ? r.json() : null).then(body => body?.players ?? null).catch(() => null) : null;
       const recap = buildWeeklyAwards({ rows, rosters, users, week, completedThroughWeek, playerCatalog, rosterPositions: league.roster_positions,
         expectedTeamCount: Number(league.total_rosters) });
-      content.innerHTML = renderWeeklyAwards(recap);
+      content.innerHTML = renderFreshness(sleeperReadAt(`/league/${leagueId}/matchups/${week}`) ?? new Date().toISOString(), { source: "Scores Sleeper" }) + renderWeeklyAwards(recap);
       status.textContent = recap.ready ? `Semaine ${week} terminée · ${recap.matchups.length} matchs` : `Semaine ${week} · récap en attente`;
       const query = new URLSearchParams(window.location.search);
       query.set("week", String(week));
@@ -550,7 +553,7 @@ export async function renderMatchupsHub(container, {
     const rows = (rankingsPosition === "FLEX" ? rankingsReport.flex : rankingsReport.byPosition[rankingsPosition]).filter(row =>
       rankingsFilter.value === "mine" ? String(row.holderRosterId) === coachRosterHint() : !row.beyondLimit && (rankingsFilter.value !== "free" || row.holder === null));
     const number = (value, suffix = "") => Number.isFinite(value) ? `${value.toFixed(suffix ? 0 : 1)}${suffix}` : "—";
-    rankingsContent.innerHTML = `<div class="table-wrap" tabindex="0" role="region" aria-label="Classements ${rankingsPosition}"><table><thead><tr>${["Rang", "Joueur", "Équipe fantasy", "Proj.", "Plancher", "Plafond", "Boom", "Bust", "Matchup", "Statut"].map(label => `<th scope="col">${label}</th>`).join("")}</tr></thead><tbody>${rows.map((row, index) => `${tierSeparator({ ...row, position: rankingsPosition }, index ? { ...rows[index - 1], position: rankingsPosition } : null, 10)}<tr>
+    rankingsContent.innerHTML = `${renderFreshness(rankingsReport.projectionsAsOf ?? rankingsReport.generatedAt, { source: rankingsReport.projectionsAsOf ? "Projections Sleeper" : "Classements Adineu", verb: rankingsReport.projectionsAsOf ? "lues" : "calculés" })}<div class="table-wrap" tabindex="0" role="region" aria-label="Classements ${rankingsPosition}"><table><thead><tr>${["Rang", "Joueur", "Équipe fantasy", "Proj.", "Plancher", "Plafond", "Boom", "Bust", "Matchup", "Statut"].map(label => `<th scope="col">${label}</th>`).join("")}</tr></thead><tbody>${rows.map((row, index) => `${tierSeparator({ ...row, position: rankingsPosition }, index ? { ...rows[index - 1], position: rankingsPosition } : null, 10)}<tr>
       <td>${row.rank ?? "—"}</td><td>${tierChip(row.tier)}${escapeHtml(row.name)}<br><small>${escapeHtml(row.position)} · ${escapeHtml(row.nflTeam)}</small></td>
       <td>${escapeHtml(row.holder ?? "Free agent")}</td><td>${number(row.projection)}</td><td>${number(row.floor)}</td><td>${number(row.ceiling)}</td><td>${number(row.boomPct, "%")}</td><td>${number(row.bustPct, "%")}</td>
       <td>${row.matchup.opponent ? `${escapeHtml(row.matchup.opponent)} · ${escapeHtml(row.matchup.label)}${row.matchup.rank ? ` #${row.matchup.rank}` : ""}` : row.injuryStatus === "BYE" ? "BYE" : "—"}</td><td>${escapeHtml(row.injuryStatus || "—")}</td></tr>`).join("") || '<tr><td colspan="10">Aucun joueur dans ce filtre.</td></tr>'}</tbody></table></div>`;
@@ -594,7 +597,10 @@ export async function renderMatchupsHub(container, {
         .map(value => `<option value="${value}"${!seasonView && value === report.week ? " selected" : ""}>Semaine ${value}</option>`).join("");
       const rosterId = coachRosterHint();
       const context = { rosterId, followedIds: new Set(rosterId ? loadWatchlist(rosterId).map(entry => entry.playerId) : []) };
-      leadersContent.innerHTML = seasonView ? renderSeasonLeaders(report, context) : renderLeaders(report, context);
+      const leadersFreshness = seasonView
+        ? renderFreshness(report.generatedAt, { source: "Cumul Adineu (stats Sleeper des semaines terminées)", verb: "calculé" })
+        : renderFreshness(report.statsAsOf ?? report.generatedAt, { source: report.statsAsOf ? "Stats Sleeper" : "Leaders Adineu", verb: report.statsAsOf ? "lues" : "calculés" });
+      leadersContent.innerHTML = leadersFreshness + (seasonView ? renderSeasonLeaders(report, context) : renderLeaders(report, context));
       status.textContent = seasonView ? `Saison · ${report.weeks.length} semaine${report.weeks.length > 1 ? "s" : ""} terminée${report.weeks.length > 1 ? "s" : ""}` : `Semaine ${report.week} · ${report.live ? "en cours" : "terminée"}`;
     } catch (error) {
       leadersContent.innerHTML = `<div class="matchup-empty"><strong>Leaders indisponibles</strong><p>${escapeHtml(error.message)}. Réessayez dans quelques instants.</p></div>`;
@@ -708,5 +714,6 @@ export async function renderMatchupsHub(container, {
   const liveTimer = window.setInterval(() => {
     if (!container.isConnected) { window.clearInterval(liveTimer); return; }
     if (!document.hidden && !document.getElementById("matchups-panel-live").hidden) refreshLive();
+    tickFreshness(container);
   }, 30_000);
 }

@@ -381,6 +381,12 @@ async function cachedWeekly(path, fetchImpl, ttlMs = 60 * 60 * 1000) {
   return data;
 }
 
+/** When `cachedWeekly` last read `path` from Sleeper (ISO), or null: shown as data freshness. */
+function weeklyReadAt(path, fetchImpl) {
+  const at = weeklyCaches.get(fetchImpl)?.get(path)?.at;
+  return Number.isFinite(at) ? new Date(at).toISOString() : null;
+}
+
 /**
  * Usage Score (docs/prd-usage-score.md) : parts d'usage des 3 dernières semaines terminées,
  * points attendus (xFP) et signaux buy-low / sell-high, pour tous les RB/WR/TE ayant joué,
@@ -452,7 +458,8 @@ export async function getWeeklyRankings({ leagueId = DEFAULT_SLEEPER_LEAGUE_ID, 
   const dvp = buildDefenseVsPosition(statsByWeek, { opponents, teamOf: id => players.get(id)?.nflTeam, positionOf: id => players.get(id)?.position });
   const owners = new Map(listRosterIdentities(rosters, users).flatMap(({ roster, teamName }) =>
     (roster.players || []).map(id => [id, { rosterId: roster.roster_id, teamName }])));
-  return { season, currentWeek, generatedAt: new Date().toISOString(), ...buildWeeklyRankings({ players, projections,
+  return { season, currentWeek, generatedAt: new Date().toISOString(),
+    projectionsAsOf: weeklyReadAt(`/projections/nfl/regular/${season}/${target}`, fetchImpl), ...buildWeeklyRankings({ players, projections,
     scoring: league.scoring_settings, statuses, owners, opponents, dvp, calibration: rankingsCalibration,
     byeWeeks: season === "2026" ? BYE_WEEKS_2026 : {}, week: target }) };
 }
@@ -503,6 +510,7 @@ export async function getWeeklyLeaders({ leagueId = DEFAULT_SLEEPER_LEAGUE_ID, f
     season: String(season),
     week: target,
     currentWeek,
+    statsAsOf: weeklyReadAt(`/stats/nfl/regular/${season}/${target}`, fetchImpl),
     live: target === currentWeek,
     usageWeeks: usageReport?.weeks || [],
     ...buildWeeklyLeaders({ stats, projections, scoring: league.scoring_settings, playerOf: id => index.get(id), owners, lineups, usage })

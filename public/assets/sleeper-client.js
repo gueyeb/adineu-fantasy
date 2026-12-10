@@ -12,12 +12,19 @@ export const SLEEPER_API = "https://api.sleeper.app/v1";
 export const SLEEPER_LEAGUE_ID = "1392715510830878721";
 
 const cache = new Map();
+const readAt = new Map();
+
+/** When `path` was last read from Sleeper in this page (ISO), or null: shown as data freshness. */
+export function sleeperReadAt(path) {
+  return readAt.get(path) ?? null;
+}
 
 export function sleeperGet(path, { fresh = false, optional = false } = {}) {
   if (fresh || !cache.has(path)) {
     const request = fetch(`${SLEEPER_API}${path}`, { cache: "no-store", signal: AbortSignal.timeout(15_000) })
       .then(response => {
         if (!response.ok) throw new Error(`Sleeper HTTP ${response.status} (${path})`);
+        readAt.set(path, new Date().toISOString());
         return response.json();
       });
     request.catch(() => cache.delete(path));
