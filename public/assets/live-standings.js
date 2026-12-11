@@ -35,7 +35,7 @@ export function parseNflLiveGames(body, { season, week, fetchedAt }) {
     source: "ESPN scoreboard", reason: games.length ? null : "NFL_GAMES_UNAVAILABLE" };
 }
 
-function pairRows(rows, ids) {
+export function pairRows(rows, ids) {
   if (!Array.isArray(rows) || rows.length !== ids.size || new Set(rows.map(row => String(row.roster_id))).size !== ids.size) return null;
   const groups = new Map();
   for (const row of rows) {
@@ -47,19 +47,19 @@ function pairRows(rows, ids) {
   return [...groups.values()].every(pair => pair.length === 2) ? [...groups.values()] : null;
 }
 
-function ranked(rows) {
+export function ranked(rows) {
   const sorted = rows.map(row => ({ ...row, pointsFor: round(row.pointsFor) })).sort((a, b) => b.wins - a.wins || b.pointsFor - a.pointsFor || a.teamName.localeCompare(b.teamName, "fr") || a.rosterId - b.rosterId);
   return sorted.map((row, i) => ({ ...row, rank: i > 0 && row.wins === sorted[i - 1].wins && row.pointsFor === sorted[i - 1].pointsFor ? sorted.findIndex(other => other.wins === row.wins && other.pointsFor === row.pointsFor) + 1 : i + 1 }));
 }
 
-function addResult(a, b, scoreA, scoreB) {
+export function addResult(a, b, scoreA, scoreB) {
   a.pointsFor += scoreA; b.pointsFor += scoreB;
   if (scoreA > scoreB) { a.wins++; b.losses++; }
   else if (scoreA < scoreB) { b.wins++; a.losses++; }
   else { a.ties++; b.ties++; }
 }
 
-function describeTeam(row, identity, { players, projections, scoring, nfl }) {
+export function describeTeam(row, identity, { players, projections, scoring, nfl }) {
   const gameByTeam = new Map(nfl.games.flatMap(game => [[game.home, game], [game.away, game]]));
   const byes = new Set(nfl.byes);
   const gaps = [];
@@ -92,18 +92,23 @@ function describeTeam(row, identity, { players, projections, scoring, nfl }) {
     started, finished, estimate, projectionGaps: gaps, pregameTotal: starters.every(player => player.projection !== null && player.playerId) ? round(starters.reduce((sum, player) => sum + player.projection, 0)) : null };
 }
 
+/** Public Sleeper identities only: never the private owner id. */
+export function leagueIdentities(rosters = [], users = []) {
+  const userById = new Map(users.map(user => [user.user_id, user]));
+  return rosters.map(roster => {
+    const user = userById.get(roster.owner_id);
+    return { rosterId: Number(roster.roster_id), teamName: user?.metadata?.team_name || user?.display_name || `Roster ${roster.roster_id}`, manager: user?.display_name || null,
+      account: user?.display_name || null, publicTeamName: user?.metadata?.team_name || null };
+  });
+}
+
 /** Descriptive standings only. Rebuild the baseline, never add a result to already-updated W/L. */
 export function buildLiveStandings({ league, state, rosters = [], users = [], history = [], currentRows = [], players = new Map(), projections = {}, nfl = { games: [], byes: [] }, asOf }) {
   const week = Number(state?.week);
   const season = String(league?.season || "");
   const startWeek = Number(league?.settings?.start_week ?? 1);
   const lastWeek = Number(league?.settings?.playoff_week_start ?? 15) - 1;
-  const userById = new Map(users.map(user => [user.user_id, user]));
-  const identities = rosters.map(roster => {
-    const user = userById.get(roster.owner_id);
-    return { rosterId: Number(roster.roster_id), teamName: user?.metadata?.team_name || user?.display_name || `Roster ${roster.roster_id}`, manager: user?.display_name || null,
-      account: user?.display_name || null, publicTeamName: user?.metadata?.team_name || null };
-  });
+  const identities = leagueIdentities(rosters, users);
   const ids = new Set(identities.map(team => String(team.rosterId)));
   const pairs = pairRows(currentRows, ids);
   const detailById = new Map(currentRows.map(row => {

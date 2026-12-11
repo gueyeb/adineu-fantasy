@@ -1,5 +1,6 @@
 import { renderTeamScheduleView } from './team-schedule-view.js?v=1942740871';
-import { renderLiveStandings, renderLiveTrackerCards, renderNflLiveGames } from "./live-tracker-view.js?v=21eea25602";
+import { renderLiveStandings, renderLiveTrackerCards, renderNflLiveGames } from "./live-tracker-view.js?v=5b18668d29";
+import { renderFinalStandings, renderPlayoffBracket, renderSeasonBanner, renderSeasonRecap } from "./playoff-view.js?v=813342fbbb";
 import { tierChip, tierSeparator } from "./tier-view.js?v=d3a45b4046";
 import { sleeperManager } from "./rivalry-week.js?v=adb53f3728";
 import { describeIdentity, teamLabel } from "./manager-identity.js?v=7f451cdf4d";
@@ -360,9 +361,10 @@ export async function renderMatchupsHub(container, {
       </div>
       <p id="live-update-status" class="note" role="status"></p>
       <section class="live-standing-panel" id="live-standing-panel" aria-live="polite"></section>
-      <h3>Les six affiches.</h3>
+      <h3 id="live-cards-title">Les six affiches.</h3>
       <div class="live-matchup-grid" id="live-matchup-grid" aria-live="polite"><div class="state">Chargement des scores Sleeper…</div></div>
       <div id="live-nfl-games"></div>
+      <section class="live-season-panel" id="live-season-panel" aria-live="polite"></section>
       <p class="note"><strong>Lecture :</strong> scores et lineups Sleeper ; horloges NFL ESPN. Classement provisoire et estimation Adineu séparés du classement officiel. Actualisation toutes les 30 secondes tant que cette vue est visible.</p>
     </div></section>
   </div>
@@ -436,7 +438,23 @@ export async function renderMatchupsHub(container, {
   let liveReport = null;
   let standingMode = "live";
   let liveLoading = false;
+  let recapRosterId = Number(coachRosterHint()) || null;
+  const isPlayoffReport = report => report?.phase === "PLAYOFFS" || report?.phase === "COMPLETE";
+  function showSeason() {
+    const panel = document.getElementById("live-standing-panel");
+    const season = document.getElementById("live-season-panel");
+    const consolationOpen = panel.querySelector(".bracket-consolation")?.open;
+    const focusedRecap = season.contains(document.activeElement) && document.activeElement.matches("[data-recap-team]");
+    panel.innerHTML = renderSeasonBanner(liveReport) + renderPlayoffBracket(liveReport);
+    if (consolationOpen) panel.querySelector(".bracket-consolation")?.setAttribute("open", "");
+    season.innerHTML = renderSeasonRecap(liveReport, recapRosterId) + renderFinalStandings(liveReport);
+    const select = season.querySelector("[data-recap-team]");
+    if (focusedRecap) select?.focus();
+    select?.addEventListener("change", () => { recapRosterId = Number(select.value); showSeason(); season.querySelector("[data-recap-team]")?.focus(); });
+  }
   function showStandings() {
+    if (isPlayoffReport(liveReport)) return showSeason();
+    document.getElementById("live-season-panel").innerHTML = "";
     const panel = document.getElementById("live-standing-panel");
     const methodOpen = panel.querySelector("details")?.open;
     const focusedMode = panel.contains(document.activeElement) ? document.activeElement.dataset.standingMode : null;
@@ -464,15 +482,21 @@ export async function renderMatchupsHub(container, {
       }
       liveReport = report;
       document.getElementById("hub-week").textContent = String(report.week || currentWeek).padStart(2, "0");
-      document.getElementById("live-eyebrow").textContent = `Sleeper · semaine ${report.week || currentWeek} · ${report.completed ? "scores publiés" : "suivi en cours"}`;
+      const playoffs = isPlayoffReport(report);
+      document.getElementById("live-eyebrow").textContent = report.phase === "COMPLETE" ? `Sleeper · saison ${report.season} terminée`
+        : `Sleeper · ${playoffs ? "playoffs · " : ""}semaine ${report.week || currentWeek} · ${report.completed ? "scores publiés" : "suivi en cours"}`;
+      const cardsTitle = document.getElementById("live-cards-title");
+      cardsTitle.hidden = report.phase === "COMPLETE";
+      cardsTitle.textContent = playoffs ? "Les affiches de la semaine." : "Les six affiches.";
       const cards = document.getElementById("live-matchup-grid");
       const openDuels = new Set([...cards.querySelectorAll("details[open]")].map(detail => detail.dataset.matchupId));
       const focusedDuel = cards.contains(document.activeElement) ? document.activeElement.closest("details")?.dataset.matchupId : null;
-      const historyCards = buildSeasonMatchups({ rows: (report.matchups || []).flatMap(pair => pair.teams.map(team => ({
-        matchup_id: pair.matchupId, roster_id: team.rosterId, points: team.points, starters: team.starters.map(player => player.playerId)
+      // Playoff ids are strings (W1, L2): number the pairs for the history lookup.
+      const historyCards = buildSeasonMatchups({ rows: (report.matchups || []).flatMap((pair, index) => pair.teams.map(team => ({
+        matchup_id: index + 1, roster_id: team.rosterId, points: team.points, starters: team.starters.map(player => player.playerId)
       }))), rosters, users, historicalRecords });
-      const labels = new Map(historyCards.map(pair => [String(pair.matchupId), historyLabel(pair)]));
-      cards.innerHTML = renderLiveTrackerCards({ ...report, matchups: (report.matchups || []).map(pair => ({ ...pair, historyLabel: labels.get(String(pair.matchupId)) })) });
+      const labels = new Map(historyCards.map(pair => [String(report.matchups[pair.matchupId - 1].matchupId), historyLabel(pair)]));
+      cards.innerHTML = report.phase === "COMPLETE" ? "" : renderLiveTrackerCards({ ...report, matchups: (report.matchups || []).map(pair => ({ ...pair, historyLabel: labels.get(String(pair.matchupId)) })) });
       for (const detail of cards.querySelectorAll("details")) {
         if (openDuels.has(detail.dataset.matchupId)) detail.open = true;
         if (detail.dataset.matchupId === focusedDuel) detail.querySelector("summary")?.focus();

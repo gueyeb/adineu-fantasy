@@ -44,7 +44,7 @@ import { buildYahooRecordBook } from "./record-book.js?v=0ebb2a4e56";
 import { highestCompletedScore, buildRecordWatchEntries } from "./record-watch.js?v=280b27d476";
 import { filterTeamTransactions, describeTransaction } from "./transactions.js?v=71aef15329";
 
-import { SLEEPER_API, SLEEPER_LEAGUE_ID, sleeperGet } from "./sleeper-client.js?v=3f75d48ec5";
+import { SLEEPER_API, SLEEPER_LEAGUE_ID, sleeperGet } from "./sleeper-client.js?v=7e417ce899";
 const CURRENT_SEASON = 2026;
 const STARTER_SLOT_ORDER = buildStarterSlotOrder(ROSTER_SETTINGS_2026);
 const STRENGTH_LABELS = { QB: "QB", RB: "RB", WR: "WR", TE: "TE", K: "K", DEF: "DEF" };

@@ -1,4 +1,4 @@
-import { buildProjectedLineup } from "./trade-score.js?v=890c092820";
+import { buildProjectedLineup } from "./trade-score.js?v=7c8a9fb427";
 
 /**
  * Handcuff contingency for the followed roster (ADIN-21). Pairs = two RBs of the same NFL team both on

@@ -1,4 +1,4 @@
-import { getLeagueCore, sleeperGet, SLEEPER_LEAGUE_ID } from './sleeper-client.js?v=3f75d48ec5';
+import { getLeagueCore, sleeperGet, SLEEPER_LEAGUE_ID } from './sleeper-client.js?v=7e417ce899';
 import { buildWeeklyAwards, resolveCompletedAwardsWeek, publicTeamIdentity } from './weekly-awards.js?v=fbe776fba5';
 import { renderWeeklyAwards } from './weekly-awards-view.js?v=ead74e2c71';
 
