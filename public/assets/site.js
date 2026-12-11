@@ -3,6 +3,12 @@ import { renderDashboard } from "./public-week.js?v=7d90af6072";
 import { loadSavedTeam, matchesSavedTeam } from "./team-preference.js?v=b80fa08465";
 import { buildStandingsViewModel, buildRankChartModel } from "./standings-view.js?v=27af934c80";
 import {
+  listArchiveManagers,
+  pickDefaultHistoryManager,
+  buildManagerAnnualPathModel,
+  buildTradeChartsModel
+} from "./history-view.js?v=7905175a62";
+import {
   buildPowerSectionModel,
   buildRaceSectionModel,
   buildProbabilitySectionModel,
@@ -927,7 +933,12 @@ async function renderTradeRanking(data) {
     const seasons = live ? [...archive.seasons, live] : archive.seasons;
     const seasonsPlayed = new Map(data.managerHistory.map(entry => [entry.manager, Object.keys(entry.seasons).length + (live && ACTIVE_MANAGERS_2026.includes(entry.manager) ? 1 : 0)]));
     const ranking = buildTradeRanking(seasons, { seasonsPlayed });
-    const recordOf = new Map(buildTradeRecords(archive.seasons).map(record => [record.manager, record]));
+    const records = buildTradeRecords(archive.seasons);
+    const recordOf = new Map(records.map(record => [record.manager, record]));
+    const charts = buildTradeChartsModel(ranking, records, {
+      liveYear: live ? live.year : null,
+      extractedAt: archive.extractedAt
+    });
     const signedValue = value => `${value > 0 ? "+" : value < 0 ? "−" : ""}${Math.abs(value).toLocaleString("fr-FR", { maximumFractionDigits: 0 })}`;
     const sideHtml = (side, winner) => `<div class="trade-side${winner === side.manager ? " trade-winner" : ""}">
         <strong>${escapeHtml(side.manager)}</strong> <small>reçoit</small>
@@ -961,29 +972,163 @@ async function renderTradeRanking(data) {
     const liveNote = live
       ? `${live.year} : ${live.trades.length} trade${live.trades.length > 1 ? "s" : ""} Sleeper à ce jour${live.unmapped ? `, ${live.unmapped} non attribué${live.unmapped > 1 ? "s" : ""} et exclu${live.unmapped > 1 ? "s" : ""}` : ""}.`
       : "Saison Sleeper en cours indisponible : classement arrêté à 2025.";
-    target.innerHTML = `<div class="movement-grid">
+    const extractedLabel = archive.extractedAt.split("-").reverse().join("/");
+
+    const volumeRowsHtml = charts.volume.bars.map(bar => `<li class="h1-vol-row${bar.isBusiest ? " is-peak" : ""}${bar.isLive ? " is-live" : ""}">
+      <span class="h1-vol-year">${bar.year}${bar.isLive ? " <small>Sleeper</small>" : ""}</span>
+      <span class="h1-vol-track" aria-hidden="true"><span class="h1-vol-fill" style="width:${bar.widthPct}%"></span></span>
+      <strong class="h1-vol-val">${bar.trades} <small>trade${bar.trades > 1 ? "s" : ""}</small></strong>
+    </li>`).join("");
+
+    const netRowsHtml = charts.netValue.rows.map(row => {
+      const leftWidth = row.sign === "negative" ? row.widthPct : 0;
+      const rightWidth = row.sign === "positive" ? row.widthPct : 0;
+      return `<li class="h1-net-row">
+        <div class="h1-net-meta">
+          <span class="h1-net-name"><strong>${escapeHtml(row.manager)}</strong><small>${row.won}V-${row.lost}D-${row.even}E · ${row.judgedTrades} jugé${row.judgedTrades > 1 ? "s" : ""}</small></span>
+          <strong class="h1-net-val ${row.sign}">${signedValue(row.net)} <small>pts</small></strong>
+        </div>
+        <div class="h1-diverge" aria-hidden="true">
+          <span class="h1-diverge-neg"><span class="h1-diverge-fill negative" style="width:${leftWidth}%"></span></span>
+          <span class="h1-diverge-zero"></span>
+          <span class="h1-diverge-pos"><span class="h1-diverge-fill positive" style="width:${rightWidth}%"></span></span>
+        </div>
+      </li>`;
+    }).join("");
+
+    const unjudgedNote = charts.netValue.unjudgedManagers.length
+      ? `<p class="h1-chart-foot">Sans trade Yahoo 2019–2025 évalué : ${escapeHtml(charts.netValue.unjudgedManagers.join(", "))}.</p>`
+      : "";
+
+    target.innerHTML = `<div class="h1-status-bar">
+        <span class="h1-status-pill">${escapeHtml(charts.volume.period)} · ${ranking.totalTrades} trades</span>
+        <span class="h1-status-text">${escapeHtml(liveNote)} Relevé Yahoo du ${escapeHtml(extractedLabel)}.</span>
+      </div>
+      <div class="movement-grid">
         <article class="movement"><span>Total ${ranking.years[0]}—${ranking.years.at(-1)}</span><strong>${ranking.totalTrades}</strong><p>Trades conclus dans la ligue. Saison la plus active : ${ranking.busiestSeason.year} (${ranking.busiestSeason.trades}).</p></article>
         <article class="movement"><span>Plus gros trader</span><strong>${escapeHtml(leader.manager)}</strong><p>${leader.trades} trades${leader.perSeason ? `, soit ${leader.perSeason.toLocaleString("fr-FR")} par saison` : ""}.</p></article>
         <article class="movement"><span>Duo le plus actif</span><strong>${pair.trades} trades</strong><p>${escapeHtml(pair.managers.join(" et "))}.</p></article>
       </div>
-      <div class="table-wrap trade-ranking"><table>
-        <thead><tr><th>#</th><th>Manager</th><th class="num">Trades</th><th class="num" title="Trades par saison jouée, saison en cours comprise">/ saison</th>${ranking.years.map(year => `<th class="num">${String(year).slice(2)}</th>`).join("")}<th>Partenaire favori</th><th class="num" title="Gagnés - perdus - équilibrés, trades Yahoo 2019–2025">Bilan</th><th class="num" title="Somme, sur ses trades 2019–2025 jugés, des points au-dessus du remplaçant produits par les joueurs reçus moins ceux des joueurs cédés">Valeur nette</th></tr></thead>
-        <tbody>${rows}</tbody>
-      </table></div>
-      <p class="note"><strong>Lecture :</strong> un trade compte une fois pour chacun des deux managers. <strong>Valeur nette</strong> : pour chaque trade Yahoo jugé, points PPR au-dessus du remplaçant que les joueurs reçus ont marqués (semaine suivant le trade → fin des playoffs) moins ceux des joueurs cédés, additionnés sur tous ses trades (voir Méthode plus bas) ; positif = il a gagné de la production en tradant. 2019–2025 : pages Transactions de Yahoo, relevées le ${escapeHtml(archive.extractedAt.split("-").reverse().join("/"))}. ${liveNote}</p>
+      <div class="h1-trade-charts">
+        <article class="h1-chart-card" aria-labelledby="h1-vol-heading">
+          <div class="h1-chart-head">
+            <div>
+              <p class="eyebrow">Volume par saison · ${escapeHtml(charts.volume.period)}</p>
+              <h3 id="h1-vol-heading">Activité annuelle (${escapeHtml(charts.volume.unit)})</h3>
+            </div>
+            <span class="h1-unit-tag">Échelle 0 → ${charts.volume.maxTrades} trades</span>
+          </div>
+          <p class="h1-chart-synth">${escapeHtml(charts.volume.synthesis)}</p>
+          <ol class="h1-vol-list" aria-label="Volume annuel des trades">${volumeRowsHtml}</ol>
+          <p class="h1-chart-foot">Un trade compte une fois par échange dans le volume saisonnier (Yahoo 2019–2025${live ? ` + Sleeper ${live.year}` : ""}).</p>
+        </article>
+        <article class="h1-chart-card" aria-labelledby="h1-net-heading">
+          <div class="h1-chart-head">
+            <div>
+              <p class="eyebrow">Résultat rétrospectif · ${escapeHtml(charts.netValue.period)}</p>
+              <h3 id="h1-net-heading">Valeur nette par manager</h3>
+            </div>
+            <span class="h1-unit-tag">Unité : ${escapeHtml(charts.netValue.unit)}</span>
+          </div>
+          <p class="h1-chart-synth">${escapeHtml(charts.netValue.synthesis)}</p>
+          <div class="h1-diverge-axis" aria-hidden="true">
+            <span>−${Math.round(charts.netValue.maxAbsNet).toLocaleString("fr-FR")}</span>
+            <strong>0</strong>
+            <span>+${Math.round(charts.netValue.maxAbsNet).toLocaleString("fr-FR")}</span>
+          </div>
+          <ol class="h1-net-list" aria-label="Valeur nette rétrospective par manager (Yahoo 2019–2025)">${netRowsHtml}</ol>
+          ${unjudgedNote}
+          <p class="h1-chart-foot">Mesure séparée du volume : points PPR au-dessus du remplaçant produits par les joueurs reçus moins ceux cédés (Yahoo 2019–2025 uniquement, hors saison en cours).</p>
+        </article>
+      </div>
+      <details class="method-note h1-table-fold">
+        <summary>Voir le tableau complet par manager et par saison (${ranking.managers.length} managers)</summary>
+        <div class="table-wrap trade-ranking" tabindex="0" aria-label="Tableau complet des trades par manager et par saison"><table>
+          <thead><tr><th>#</th><th>Manager</th><th class="num">Trades</th><th class="num" title="Trades par saison jouée, saison en cours comprise">/ saison</th>${ranking.years.map(year => `<th class="num">${String(year).slice(2)}</th>`).join("")}<th>Partenaire favori</th><th class="num" title="Gagnés - perdus - équilibrés, trades Yahoo 2019–2025">Bilan</th><th class="num" title="Somme, sur ses trades 2019–2025 jugés, des points au-dessus du remplaçant produits par les joueurs reçus moins ceux des joueurs cédés">Valeur nette</th></tr></thead>
+          <tbody>${rows}</tbody>
+        </table></div>
+      </details>
+      <p class="note"><strong>Lecture :</strong> un trade compte une fois pour chacun des deux managers dans le tableau. <strong>Valeur nette</strong> : somme, sur les trades Yahoo 2019–2025 jugés, des points PPR au-dessus du remplaçant produits par les joueurs reçus moins ceux cédés (semaine suivant le trade → fin des playoffs) ; positif = gain de production en tradant. 2019–2025 : pages Transactions de Yahoo, relevées le ${escapeHtml(extractedLabel)}. ${escapeHtml(liveNote)}</p>
       <div class="section-head trade-ledger-head"><div><p class="eyebrow">Trade par trade</p><h2>Qui a gagné l’échange.</h2></div><p>Ce que les joueurs reçus ont produit ensuite. Une lecture Adineu, pas un jugement sur la décision du moment.</p></div>
       <div class="timeline">${ledgerHtml}</div>
-      <p class="note"><strong>Méthode :</strong> la valeur d’un joueur est ce qu’il a marqué (PPR) au-dessus du dernier titulaire de son poste cette semaine-là, de la première semaine suivant le trade à la fin des playoffs de la ligue. Un avantage n’est déclaré qu’au-delà de 15 points de valeur et de 15 % d’écart. Chaque trade est jugé seul : un joueur revendu ensuite compte quand même. Les blessures survenues après l’échange pèsent dans le résultat. Le bilan ne couvre pas la saison en cours.</p>`;
+      <p class="note"><strong>Méthode des verdicts :</strong> la valeur d’un joueur est ce qu’il a marqué (PPR) au-dessus du dernier titulaire de son poste cette semaine-là, de la première semaine suivant le trade à la fin des playoffs de la ligue. Un avantage n’est déclaré qu’au-delà de 15 points de valeur et de 15 % d’écart. Chaque trade est jugé seul : un joueur revendu ensuite compte quand même. Les blessures survenues après l’échange pèsent dans le résultat. Le bilan rétrospectif ne couvre pas la saison Sleeper en cours.</p>`;
   } catch (error) {
     target.innerHTML = `<p class="note">Classement des trades indisponible (${escapeHtml(error.message)}).</p>`;
   }
 }
 
+function renderManagerAnnualSvg(model) {
+  const width = 640;
+  const height = 250;
+  const pad = { top: 28, right: 34, bottom: 40, left: 48 };
+  const plotW = width - pad.left - pad.right;
+  const plotH = height - pad.top - pad.bottom;
+  const count = Math.max(1, model.points.length);
+  const xAt = index => (count === 1 ? pad.left + plotW / 2 : pad.left + (index / (count - 1)) * plotW);
+  const yAt = rank => pad.top + ((rank - 1) / Math.max(1, model.maxRank - 1)) * plotH;
+
+  const gridRanks = [1, 4, 8, 12, model.maxRank].filter((v, i, arr) => v <= model.maxRank && arr.indexOf(v) === i);
+  const gridHtml = gridRanks.map(rank => {
+    const y = yAt(rank).toFixed(1);
+    return `<line x1="${pad.left}" y1="${y}" x2="${width - pad.right}" y2="${y}" stroke="rgba(165,190,178,0.22)" stroke-dasharray="${rank === 1 ? "none" : "4 4"}"/>
+      <text x="${pad.left - 10}" y="${(yAt(rank) + 4).toFixed(1)}" text-anchor="end" fill="#a8bdb2" font-size="11" font-family="var(--mono)">#${rank}</text>`;
+  }).join("");
+
+  const podiumBottom = yAt(3).toFixed(1);
+  const podiumBand = `<rect x="${pad.left}" y="${pad.top}" width="${plotW}" height="${Math.max(0, Number(podiumBottom) - pad.top).toFixed(1)}" fill="rgba(184,255,61,0.06)"/>`;
+
+  const xLabelsHtml = model.points.map(point => {
+    const x = xAt(point.index).toFixed(1);
+    const absentLine = point.present
+      ? ""
+      : `<line x1="${x}" y1="${pad.top}" x2="${x}" y2="${height - pad.bottom}" stroke="rgba(165,190,178,0.18)" stroke-dasharray="3 4"/>
+         <text x="${x}" y="${(height - pad.bottom - 8).toFixed(1)}" text-anchor="middle" fill="#8fa89b" font-size="10" font-family="var(--mono)">abs.</text>`;
+    return `${absentLine}<text x="${x}" y="${height - 14}" text-anchor="middle" fill="${point.present ? "#e6f2ec" : "#7e968a"}" font-size="11.5" font-weight="${point.present ? "700" : "400"}" font-family="var(--mono)">${point.year}</text>`;
+  }).join("");
+
+  const segmentsHtml = model.segments.map(segment => {
+    if (segment.length < 2) return "";
+    const coords = segment.map(point => `${xAt(point.index).toFixed(1)},${yAt(point.rank).toFixed(1)}`).join(" ");
+    return `<polyline fill="none" stroke="#b8ff3d" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" points="${coords}"/>`;
+  }).join("");
+
+  const dotsHtml = model.points.filter(point => point.present).map(point => {
+    const x = xAt(point.index).toFixed(1);
+    const y = yAt(point.rank);
+    const fill = point.champion ? "#ffb443" : point.podium ? "#b8ff3d" : "#eef6f1";
+    const radius = point.champion ? 6.5 : 5;
+    const labelY = point.rank <= 2 ? (y + 18).toFixed(1) : (y - 10).toFixed(1);
+    return `<g>
+      <circle cx="${x}" cy="${y.toFixed(1)}" r="${radius}" fill="${fill}" stroke="#0d1612" stroke-width="2"/>
+      <text x="${x}" y="${labelY}" text-anchor="middle" fill="${fill}" font-size="11" font-weight="700" font-family="var(--mono)">#${point.rank}</text>
+    </g>`;
+  }).join("");
+
+  const titleId = `h1-path-title-${escapeHtml(model.manager || "manager").replace(/[^a-z0-9]/gi, "-").toLowerCase()}`;
+  const descId = `${titleId}-desc`;
+  const descPoints = model.points.map(point => (
+    point.present ? `${point.year} : #${point.rank}/${point.teamCount} (${point.team})` : `${point.year} : absent`
+  )).join(" ; ");
+
+  return `<svg class="h1-path-svg" viewBox="0 0 ${width} ${height}" role="img" aria-labelledby="${titleId} ${descId}">
+    <title id="${titleId}">Parcours annuel de ${escapeHtml(model.manager)} (${escapeHtml(model.periodLabel)}, rang final, #1 en haut)</title>
+    <desc id="${descId}">${escapeHtml(descPoints)}</desc>
+    ${podiumBand}
+    ${gridHtml}
+    ${xLabelsHtml}
+    ${segmentsHtml}
+    ${dotsHtml}
+  </svg>`;
+}
+
 function renderHistory(data) {
   const coverage = data.identityCoverage || { confirmedParticipations: 0, totalParticipations: 88 };
+  const managers = listArchiveManagers(data);
+  const initialManager = pickDefaultHistoryManager(data, loadSavedTeam());
+
   const seasonsHtml = data.seasons.map((season, index) => {
     const teamNames = season.teams.map(team => team.team).join(" · ");
-    return `<details class="season"${index === 0 ? " open" : ""}>
+    return `<details class="season" data-season-year="${season.year}"${index === 0 ? " open" : ""}>
       <summary>
         <span class="season-year">${season.year}</span>
         <span class="season-title"><strong>${escapeHtml(season.champion.team)} champion</strong><span>${season.teamCount} équipes · ${escapeHtml(season.runnerUp)} finaliste</span></span>
@@ -997,24 +1142,108 @@ function renderHistory(data) {
     </details>`;
   }).join("");
 
-  document.getElementById("app").innerHTML = `${pageHero("Archives Yahoo", "Sept saisons. <em>Aucun oubli.</em>", "La ligue a changé de taille et de visages. Chaque saison garde donc sa propre liste de participants, sans inventer de correspondance entre anciens et nouveaux noms d'équipe.", { label: "Fenêtre d'archive", value: "19—25", note: "7 saisons · 88 participations" })}
-    <section class="section"><div class="shell">
-      <div class="section-head"><div><p class="eyebrow">Mouvements</p><h2>Le noyau et les passages.</h2></div><p>Les profils Yahoo permettent enfin de suivre les personnes malgré leurs changements de nom d'équipe.</p></div>
-      <div class="movement-grid">
-        <article class="movement"><span>2022—2025</span><strong>12 / 12</strong><p>Le même noyau de managers revient pendant quatre saisons consécutives.</p></article>
-        <article class="movement"><span>Après 2021</span><strong>2 sorties</strong><p>Erwan et Mountaga ne figurent plus dans la ligue à partir de 2022.</p></article>
-        <article class="movement"><span>Identités vérifiées</span><strong>${coverage.confirmedParticipations} / ${coverage.totalParticipations}</strong><p>Toutes les participations 2019–2025 sont maintenant attribuées à leur manager confirmé.</p></article>
+  document.getElementById("app").innerHTML = `${pageHero("Archives Yahoo", "Sept saisons. <em>Aucun oubli.</em>", "Période 2019–2025 · 88 participations attribuées à leur manager confirmé. Suivez un parcours annuel, ouvrez une saison ou comparez le marché des trades.", { label: "Archive vérifiée", value: "19—25", note: `${coverage.confirmedParticipations}/${coverage.totalParticipations} identités` })}
+    <section class="section h1-path-section"><div class="shell">
+      <div class="section-head">
+        <div><p class="eyebrow">Parcours annuel · 2019–2025</p><h2>Trajectoire d'un manager.</h2></div>
+        <p>Rang final saison par saison (playoffs inclus, #1 en haut). Les années d'absence coupent la ligne sans inventer de point.</p>
+      </div>
+      <div class="h1-path-card">
+        <div class="h1-path-top">
+          <label class="e1-focus-picker" for="history-manager-select">
+            <span>Manager confirmé</span>
+            <select id="history-manager-select">${managers.map(name => `<option value="${escapeHtml(name)}"${name === initialManager ? " selected" : ""}>${escapeHtml(name)}</option>`).join("")}</select>
+          </label>
+          <div class="h1-path-meta">
+            <span class="h1-unit-tag">Unité : rang final (#1 en haut)</span>
+            <span class="h1-unit-tag">Source : archives Yahoo 2019–2025</span>
+          </div>
+        </div>
+        <div id="history-manager-panel" aria-live="polite"></div>
       </div>
     </div></section>
-    <section class="section"><div class="shell">
+    <section class="section" id="chronologie"><div class="shell">
       <div class="section-head"><div><p class="eyebrow">2019 — 2025</p><h2>La chronologie</h2></div><p>Ouvrez une saison pour consulter son classement final et sa composition réelle.</p></div>
+      <div class="movement-grid h1-core-grid">
+        <article class="movement"><span>2022—2025</span><strong>12 / 12</strong><p>Le même noyau de managers revient pendant quatre saisons consécutives.</p></article>
+        <article class="movement"><span>Après 2021</span><strong>2 sorties</strong><p>Erwan et Mountaga ne figurent plus dans la ligue à partir de 2022.</p></article>
+        <article class="movement"><span>Identités vérifiées</span><strong>${coverage.confirmedParticipations} / ${coverage.totalParticipations}</strong><p>Toutes les participations 2019–2025 sont attribuées à leur manager confirmé.</p></article>
+      </div>
       <div class="timeline">${seasonsHtml}</div>
       <p class="note"><strong>Règle d'identité :</strong> une participation est attachée à une saison. Un nom d'équipe similaire n'est jamais utilisé seul pour fusionner deux managers.</p>
     </div></section>
     <section class="section" id="trades"><div class="shell">
-      <div class="section-head"><div><p class="eyebrow">Marché des transferts</p><h2>Qui trade le plus.</h2></div><p>Tous les échanges conclus entre managers depuis 2019, saison Sleeper en cours comprise.</p></div>
+      <div class="section-head"><div><p class="eyebrow">Marché des transferts</p><h2>Volume et résultat des trades.</h2></div><p>L'activité par saison (Yahoo + Sleeper) est lue séparément de la valeur nette rétrospective (Yahoo 2019–2025 jugés).</p></div>
       <div id="trade-ranking"><div class="state">Chargement des trades…</div></div>
     </div></section>`;
+
+  const managerSelect = document.getElementById("history-manager-select");
+  const managerPanel = document.getElementById("history-manager-panel");
+
+  function openSeasonInTimeline(year) {
+    const details = document.querySelector(`details.season[data-season-year="${year}"]`);
+    if (!details) return;
+    details.open = true;
+    details.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  function showManagerPath(managerName) {
+    const model = buildManagerAnnualPathModel(data, managerName);
+    const rec = model.regularRecord;
+    const regularText = `${rec.wins}-${rec.losses}${rec.ties ? `-${rec.ties}` : ""}`;
+    const listHtml = model.points.map(point => {
+      if (!point.present) {
+        return `<li class="h1-path-item is-absent">
+          <span class="h1-path-year">${point.year}</span>
+          <span class="h1-path-detail"><strong>Absent</strong><small>Non inscrit en ${point.year}</small></span>
+          <span class="h1-path-rank muted">—</span>
+        </li>`;
+      }
+      const badge = point.champion ? `<span class="h1-badge champion">Champion</span>`
+        : point.podium ? `<span class="h1-badge podium">Podium</span>` : "";
+      const recordStr = `${point.wins}-${point.losses}${point.ties ? `-${point.ties}` : ""}`;
+      return `<li class="h1-path-item">
+        <span class="h1-path-year">${point.year}</span>
+        <span class="h1-path-detail">
+          <strong>${escapeHtml(point.team)} ${badge}</strong>
+          <small>Saison régulière ${recordStr} · ${formatPoints(point.pf)} pts</small>
+        </span>
+        <span class="h1-path-actions">
+          <strong class="h1-path-rank">#${point.rank}<small>/${point.teamCount}</small></strong>
+          <button class="h1-open-season" type="button" data-open-year="${point.year}">Voir ${point.year}</button>
+        </span>
+      </li>`;
+    }).join("");
+
+    managerPanel.innerHTML = `<p class="h1-path-synth">${escapeHtml(model.synthesis)}</p>
+      <div class="h1-path-kpis">
+        <div><span>Saisons</span><strong>${model.seasonsPlayed} / ${model.totalSeasons}</strong><small>${model.absentYears.length ? `${model.absentYears.length} absence${model.absentYears.length > 1 ? "s" : ""}` : "Présence continue"}</small></div>
+        <div><span>Titres / Podiums</span><strong>${model.titles} / ${model.podiums}</strong><small>${model.bestRank !== null ? `Meilleur rang #${model.bestRank}` : "—"}</small></div>
+        <div><span>Saison régulière</span><strong>${regularText}</strong><small>Cumul sur ${model.seasonsPlayed} saison${model.seasonsPlayed > 1 ? "s" : ""}</small></div>
+      </div>
+      <div class="h1-path-grid">
+        <div class="h1-path-chart-wrap">
+          ${renderManagerAnnualSvg(model)}
+          <div class="h1-path-legend" aria-hidden="true">
+            <span><i class="dot champion"></i>#1 Champion</span>
+            <span><i class="dot podium"></i>Top 3 Podium</span>
+            <span><i class="dot regular"></i>Rang #4+</span>
+            <span><i class="dash"></i>Rupture = absence</span>
+          </div>
+        </div>
+        <div class="h1-path-list-wrap">
+          <span class="h1-list-label">Détail par année et noms d'équipe</span>
+          <ol class="h1-path-list">${listHtml}</ol>
+        </div>
+      </div>`;
+
+    managerPanel.querySelectorAll("[data-open-year]").forEach(btn => {
+      btn.addEventListener("click", () => openSeasonInTimeline(Number(btn.dataset.openYear)));
+    });
+  }
+
+  managerSelect.addEventListener("change", () => showManagerPath(managerSelect.value));
+  showManagerPath(managerSelect.value);
   renderTradeRanking(data);
 }
 
