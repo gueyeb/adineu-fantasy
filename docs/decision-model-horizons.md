@@ -51,3 +51,5 @@ Coach and AI SOS lines also print the explanatory `FANTASY_PLAYOFFS` window with
 A teammate's note that mentions his injury fails the status test. Matching uses Sleeper's `espn_id`, otherwise the same full name on the same NFL team with exactly one candidate, never a name alone. Each run re-issues the observation, which expires 7 days after the last one. The engine then sets him Out and `IGNORE` (`FANTASY_SEASON_OVER`), with no review needed in the Coach.
 
 ESPN's return date alone never sets `outThroughWeek`: for an IR player it is often the earliest possible return. On 11/12 the collector confirmed 7 players: Montgomery, Hurts, Price, Dike, Penix, Lohner and Lock. Fixture: `test/fixtures/espn-injuries-2026-12-11.json`.
+
+**Blocked in production (11/12/2026):** ESPN's Akamai edge returns 403 to datacenter IPs, both the OVH server and n8n (Hostinger), while the same code works from a home connection. The production collector therefore returns `injuries.status: INJURY_SOURCE_UNAVAILABLE` and changes nothing; confirm a season-ending absence in the Coach until another source exists. No header spoofing or proxy to get around the block.
