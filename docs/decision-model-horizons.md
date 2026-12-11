@@ -40,3 +40,14 @@ Coach and AI SOS lines also print the explanatory `FANTASY_PLAYOFFS` window with
 - Availability: `availabilityWindow` exports `returnStatus` (`SEASON_ENDING_CONFIRMED` / `OUT_THROUGH_WEEK` / `RETURN_UNCONFIRMED` / `NO_PLATFORM_ALERT`); `seasonEndingConfirmed` is `true` or `null`, never `false`. The waiver class reads `decisionAvailability` (qualification + playoffs windows when the horizon covers them), so a player out through week 14 but back for the playoffs is not "unavailable".
 - A confirmed season-ending injury, or a confirmed absence through week 17, is `IGNORE` (`FANTASY_SEASON_OVER`); an unknown return stays `INJURED_STASH`/`WATCH`. The IR label alone never ends a season.
 - Waiver report: an absent player prints `S{n} 0 (IR, Sleeper x)` and an unknown ROS (`n/d`, Sleeper value in brackets), and his BUY_LOW signal is hidden. Case: David Montgomery (IR, season over per the Texans on 9/12) printed `S14 7.9 · ROS 7.9 · BUY_LOW` while the engine counted 0.
+
+## Automatic season-ending evidence from ESPN (11/12/2026)
+
+`POST /api/player-intelligence/collect-injuries` (bearer `PLAYER_INTELLIGENCE_TOKEN`, hourly from n8n, 50 min server cooldown) reads ESPN's keyless league-wide injury report (`site.api.espn.com/apis/site/v2/sports/football/nfl/injuries`, `scripts/espn-injuries.js`). The source was chosen because Sleeper's `injury_status` only says IR and carries no return date or note. A QB/RB/WR/TE/K becomes a CONFIRMED `INJURY` with `seasonEndingConfirmed: true` only when all three conditions hold:
+- ESPN lists him as Injured Reserve or Out;
+- ESPN's `returnDate` is after the last week-17 kickoff + 6 h (from the nflverse schedule);
+- a sentence names him (or starts with He/His), states the season is over, and contains no hedge or negation.
+
+A teammate's note that mentions his injury fails the status test. Matching uses Sleeper's `espn_id`, otherwise the same full name on the same NFL team with exactly one candidate, never a name alone. Each run re-issues the observation, which expires 7 days after the last one. The engine then sets him Out and `IGNORE` (`FANTASY_SEASON_OVER`), with no review needed in the Coach.
+
+ESPN's return date alone never sets `outThroughWeek`: for an IR player it is often the earliest possible return. On 11/12 the collector confirmed 7 players: Montgomery, Hurts, Price, Dike, Penix, Lohner and Lock. Fixture: `test/fixtures/espn-injuries-2026-12-11.json`.

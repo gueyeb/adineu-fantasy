@@ -1,0 +1,264 @@
+{
+ "note": "Excerpt of ESPN site.api injuries feed, fetched 2026-12-11",
+ "injuries": [
+  {
+   "id": "1",
+   "injuries": [
+    {
+     "status": "Injured Reserve",
+     "date": "2026-12-10T20:49Z",
+     "shortComment": "Penix said he has a Grade 2 AC sprain and expects to play by Week 18, Josh Kendall of The Athletic reports.",
+     "longComment": "Penix, who was placed on injured reserve earlier in the week, is aiming to return for the season finale against the Panthers. His placement on IR knocks him out for four games and effectively ends his season as a fantasy option for managed leagues that wrap up after Week 17. That said, the hope is that Penix will get one more start at the end of the year to help solidify his status as Atlanta's starter going forward.",
+     "details": {
+      "returnDate": "2027-01-10"
+     },
+     "athlete": {
+      "displayName": "Michael Penix Jr.",
+      "lastName": "Penix Jr.",
+      "links": [
+       {
+        "language": "en-US",
+        "rel": [
+         "playercard",
+         "desktop",
+         "athlete"
+        ],
+        "href": "https://www.espn.com/nfl/player/_/id/4360423/michael-penix-jr",
+        "text": "Player Card",
+        "shortText": "Player Card",
+        "isExternal": false,
+        "isPremium": false
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "33",
+   "injuries": [
+    {
+     "status": "Injured Reserve",
+     "date": "2026-11-30T20:50Z",
+     "shortComment": "GM Eric DeCosta said Monday that Jackson is in the \"early stages\" of his rehab process following right thumb surgery, and that the Ravens will evaluate the QB's chances of returning this season over the next three weeks, Ryan Mink of the team's official site reports.",
+     "longComment": "Jackson landed on injured reserve back on Nov. 5, and DeCosta's comment about the QB's progress Monday aligns with a previous report from Dan Graziano of ESPN.com, which indicated that the Ravens believe \"there's a chance\" Jackson could be back as soon as Week 16 against the Browns. However, as that time approaches, where the 4-8 Ravens are in the standings figures to be a key factor in deciding if/when Jackson might resume practicing down the stretch. In the meantime, Jacoby Brissett is filling in as Baltimore's starting signal-caller.",
+     "details": {
+      "returnDate": "2026-12-27"
+     },
+     "athlete": {
+      "displayName": "Lamar Jackson",
+      "lastName": "Jackson",
+      "links": [
+       {
+        "language": "en-US",
+        "rel": [
+         "playercard",
+         "desktop",
+         "athlete"
+        ],
+        "href": "https://www.espn.com/nfl/player/_/id/3916387/lamar-jackson",
+        "text": "Player Card",
+        "shortText": "Player Card",
+        "isExternal": false,
+        "isPremium": false
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "34",
+   "injuries": [
+    {
+     "status": "Active",
+     "date": "2026-12-09T17:58Z",
+     "shortComment": "Marks is in line to serve as the Texans' lead back for Sunday's game against the Commanders and beyond after David Montgomery was placed on injured reserve Wednesday with what Adam Schefter of ESPN relays is a season-ending foot injury, DJ Bien-Aime of ESPN.com reports.",
+     "longComment": "When Montgomery missed time with a groin injury between Weeks 6 and 10, Marks averaged 75.3 scrimmage yards on 17.3 touches per contest with no touchdowns over a four-game stretch. While Montgomery is sidelined again down the stretch, Marks should see a similar level of volume, with Emari Demercado and potentially practice-squad member Jawhar Jordan being candidates to ease Marks' workload by handling complementary touches out of the backfield.",
+     "details": {
+      "returnDate": null
+     },
+     "athlete": {
+      "displayName": "Woody Marks",
+      "lastName": "Marks",
+      "links": [
+       {
+        "language": "en-US",
+        "rel": [
+         "playercard",
+         "desktop",
+         "athlete"
+        ],
+        "href": "https://www.espn.com/nfl/player/_/id/4429059/woody-marks",
+        "text": "Player Card",
+        "shortText": "Player Card",
+        "isExternal": false,
+        "isPremium": false
+       }
+      ]
+     }
+    },
+    {
+     "status": "Injured Reserve",
+     "date": "2026-12-09T16:55Z",
+     "shortComment": "Montgomery (foot) was placed on injured reserve by the Texans on Wednesday.",
+     "longComment": "Per Adam Schefter of ESPN, Montgomery's placement on IR is the result of a season-ending foot injury. In his looming absence, look for fellow RB Woody Marks to see a notable spike in volume in Houston's backfield for the remainder of the regular season, and the playoffs, should 5-7 Houston qualify. Additionally on Wednesday, the team announced that Jawhar Jordan (quadriceps) would be coming off the practice squad injured list, and if/when he's elevated by the Texans he'll be an option to provide added complementary depth along with current RB2 Emari Demercado.",
+     "details": {
+      "returnDate": "2027-02-15"
+     },
+     "athlete": {
+      "displayName": "David Montgomery",
+      "lastName": "Montgomery",
+      "links": [
+       {
+        "language": "en-US",
+        "rel": [
+         "playercard",
+         "desktop",
+         "athlete"
+        ],
+        "href": "https://www.espn.com/nfl/player/_/id/4035538/david-montgomery",
+        "text": "Player Card",
+        "shortText": "Player Card",
+        "isExternal": false,
+        "isPremium": false
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "15",
+   "injuries": [
+    {
+     "status": "Injured Reserve",
+     "date": "2026-12-08T22:28Z",
+     "shortComment": "The Dolphins placed Johnson (shoulder) on injured reserve Tuesday.",
+     "longComment": "Johnson will require season-ending surgery after he injured his left shoulder in Sunday's 41-10 loss to Denver, but the expectation is that he will be ready for the start of the 2027 campaign. The No. 27 overall pick in the 2026 NFL Draft, Johnson appeared in each of MIami's first 12 games, accruing 70 total tackles (35 solo), five passes defensed, two interceptions, one forced fumble and one touchdown.",
+     "details": {
+      "returnDate": "2027-02-15"
+     },
+     "athlete": {
+      "displayName": "Chris Johnson",
+      "lastName": "Johnson",
+      "links": [
+       {
+        "language": "en-US",
+        "rel": [
+         "playercard",
+         "desktop",
+         "athlete"
+        ],
+        "href": "https://www.espn.com/nfl/player/_/id/4869579/chris-johnson",
+        "text": "Player Card",
+        "shortText": "Player Card",
+        "isExternal": false,
+        "isPremium": false
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "21",
+   "injuries": [
+    {
+     "status": "Injured Reserve",
+     "date": "2026-12-07T22:11Z",
+     "shortComment": "Hurts' agent, Nicole Lynn, announced Monday via social media that the quarterback underwent additional routine testing last week that showed \"positive progress in his recovery,\" including a decrease in his number of blood clots.",
+     "longComment": "Hurts will remain on injured reserve for the rest of the season and is without a set timeline to resume full football activities, but he seems to be trending positively in his recovery and \"is gradually increasing his rehabilitation and conditioning under medical guidance,\" according to Lynn. The Eagles initially ruled Hurts out ahead of their Week 6 loss to the Panthers due to a superficial blood clot in his left calf before placing him on IR when he was determined to have multiple clots in his lungs.",
+     "details": {
+      "returnDate": "2027-02-15"
+     },
+     "athlete": {
+      "displayName": "Jalen Hurts",
+      "lastName": "Hurts",
+      "links": [
+       {
+        "language": "en-US",
+        "rel": [
+         "playercard",
+         "desktop",
+         "athlete"
+        ],
+        "href": "https://www.espn.com/nfl/player/_/id/4040715/jalen-hurts",
+        "text": "Player Card",
+        "shortText": "Player Card",
+        "isExternal": false,
+        "isPremium": false
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "25",
+   "injuries": [
+    {
+     "status": "Questionable",
+     "date": "2026-12-10T21:28Z",
+     "shortComment": "Though Evans (Achilles) wasn't practicing Thursday, he was spotted working out off to the side, Nick Wagoner of ESPN.com reports.",
+     "longComment": "Evans officially remained a 'DNP' Thursday, per Adam Caplan of SiriusXM NFL Radio, but that's not necessarily an indication that his availability for Sunday's game against the Rams is in any peril. While he works his way back to full health after right Achilles tendinitis previously sidelined him for three games between Weeks 7 and 10, Evans could have his practice reps managed carefully for the remainder of the season, but it shouldn't affect his playing time on game days.",
+     "details": {
+      "returnDate": "2026-12-13"
+     },
+     "athlete": {
+      "displayName": "Mike Evans",
+      "lastName": "Evans",
+      "links": [
+       {
+        "language": "en-US",
+        "rel": [
+         "playercard",
+         "desktop",
+         "athlete"
+        ],
+        "href": "https://www.espn.com/nfl/player/_/id/16737/mike-evans",
+        "text": "Player Card",
+        "shortText": "Player Card",
+        "isExternal": false,
+        "isPremium": false
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "27",
+   "injuries": [
+    {
+     "status": "Injured Reserve",
+     "date": "2026-12-02T21:06Z",
+     "shortComment": "Gainwell (shoulder) was placed on injured reserve by the Buccaneers on Thursday, Greg Auman of Fox Sports reports.",
+     "longComment": "Gainwell is set to miss a minimum of four games after being placed on IR on Wednesday, which puts his earliest possible return date as Week 17 when the Buccaneers play the Rams. He had chipped in 321 rushing yards and 187 receiving yards, along with a receiving touchdown, over 264 offensive snaps prior to being placed on IR. Bucky Irving could have an even bigger workload down the stretch now, and Sean Tucker could factor more into the backfield mix as well.",
+     "details": {
+      "returnDate": "2027-01-03"
+     },
+     "athlete": {
+      "displayName": "Kenny Gainwell",
+      "lastName": "Gainwell",
+      "links": [
+       {
+        "language": "en-US",
+        "rel": [
+         "playercard",
+         "desktop",
+         "athlete"
+        ],
+        "href": "https://www.espn.com/nfl/player/_/id/4371733/kenny-gainwell",
+        "text": "Player Card",
+        "shortText": "Player Card",
+        "isExternal": false,
+        "isPremium": false
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

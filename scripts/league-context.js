@@ -141,6 +141,7 @@ export async function getPlayersIndex({ fetchImpl = fetch, forceRefresh = false,
       depthPosition: player.depth_chart_position || null,
       teamChangedAt: Number.isFinite(player.team_changed_at) ? player.team_changed_at : null,
       searchRank: Number.isFinite(player.search_rank) ? player.search_rank : null,
+      espnId: player.espn_id != null ? String(player.espn_id) : null,
       yearsExp: Number.isFinite(player.years_exp) ? player.years_exp : null,
       active: player.active !== false
     });

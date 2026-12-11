@@ -15,7 +15,9 @@ const live = (row, scope) => matches(row, scope) && time(row.publishedAt) <= sco
   && (!row.reviewedAt || time(row.reviewedAt) <= scope.now) && (!row.revokedAt || time(row.revokedAt) > scope.now);
 
 /** Only a trusted collector may assert CONFIRMED. A source URL alone is never verification. */
-export function normalizePlayerObservation(input, { index, leagueId, season, targetWeek, now = Date.now(), extraHosts = [], internalSleeper = false } = {}) {
+// Internal collectors (server-side code, never an external caller) and the one host each may cite.
+const INTERNAL_HOSTS = { sleeper: 'api.sleeper.app', espn: 'site.api.espn.com' };
+export function normalizePlayerObservation(input, { index, leagueId, season, targetWeek, now = Date.now(), extraHosts = [], internalSleeper = false, internalSource = internalSleeper ? 'sleeper' : null } = {}) {
   if (!input || !matches(input, { leagueId, season, targetWeek })) fail('Observation scope mismatch');
   const player = index.get(String(input.playerId));
   if (!player || !['QB', 'RB', 'WR', 'TE', 'K', 'DEF'].includes(player.position)) fail('Unknown or unsupported player identity');
@@ -23,7 +25,7 @@ export function normalizePlayerObservation(input, { index, leagueId, season, tar
   let url;
   try { url = new URL(input.source); } catch { fail('Invalid source URL'); }
   const hosts = [...OFFICIAL_HOSTS, ...extraHosts];
-  if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash || !(internalSleeper && url.hostname === 'api.sleeper.app' || hosts.some(host => url.hostname === host || url.hostname.endsWith(`.${host}`)))) fail('Source host not allowed');
+  if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash || !(internalSource && url.hostname === INTERNAL_HOSTS[internalSource] || hosts.some(host => url.hostname === host || url.hostname.endsWith(`.${host}`)))) fail('Source host not allowed');
   const published = time(input.publishedAt), expires = time(input.expiresAt);
   if (!Number.isFinite(published) || !Number.isFinite(expires) || published > now || published < now - 7 * 86400000 || expires <= now || expires <= published || expires > now + 7 * 86400000) fail('Invalid observation dates');
   const raw = input.value;
@@ -64,7 +66,7 @@ export function normalizePlayerObservation(input, { index, leagueId, season, tar
   if (!Object.keys(value).length || Object.keys(raw).some(key => !Object.hasOwn(value, key))) fail('Unsupported or empty value field');
   return { leagueId: String(leagueId), season: Number(season), targetWeek, playerId: String(input.playerId), kind: input.kind, value,
     certainty: input.certainty, source: url.href, publishedAt: new Date(published).toISOString(), expiresAt: new Date(expires).toISOString(),
-    collectedAt: new Date(now).toISOString(), timestampBasis: internalSleeper ? 'COLLECTED_SNAPSHOT' : 'SOURCE_PUBLICATION',
+    collectedAt: new Date(now).toISOString(), timestampBasis: internalSource ? 'COLLECTED_SNAPSHOT' : 'SOURCE_PUBLICATION',
     nflTeam: player.nflTeam, position: player.position, playerName: player.name };
 }
 

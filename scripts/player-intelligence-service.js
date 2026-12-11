@@ -3,9 +3,11 @@ import { resolveOperationalWeek } from '../public/assets/nfl-week.js';
 import { findRosterByTeam } from '../public/assets/roster-view.js';
 import { NFL_NEWS_URL, parseOfficialPlayerNews, matchPlayerNews, newsId, claimNewsDelivery } from './player-news.js';
 import { listReviewableNews, reviewPlayerNews } from './player-intelligence-review.js';
+import { ESPN_INJURIES_URL, parseEspnInjuries, seasonEndingEvidence, matchEspnPlayer } from './espn-injuries.js';
+import { LAST_FANTASY_WEEK } from '../public/assets/decision-horizons.js';
 
 /** No paid provider, credentials or automatic claims; sources enter through a validated contract. */
-export function createPlayerIntelligenceService({ store = createPlayerIntelligenceStore(), getIndex, fetchImpl = fetch,
+export function createPlayerIntelligenceService({ store = createPlayerIntelligenceStore(), getIndex, getSchedule = null, fetchImpl = fetch,
   leagueId = process.env.SLEEPER_LEAGUE_ID || '1392715510830878721', now = Date.now,
   extraHosts = (process.env.PLAYER_INTELLIGENCE_SOURCE_HOSTS || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean) } = {}) {
   const get = async path => {
@@ -76,6 +78,43 @@ export function createPlayerIntelligenceService({ store = createPlayerIntelligen
         queue.lastFetchAt = new Date(at).toISOString();
         return { ...result, scope: current, baseline, status: 'NEWS_COLLECTED', shouldRecompute: false,
           articlesRead: articles.length, monitoredPlayers: selected.size, ...claimNewsDelivery(state, { scopeKey, now: at }) };
+      });
+    },
+    /**
+     * League-wide: every QB/RB/WR/TE/K whom ESPN lists IR/Out with a return after the fantasy final
+     * and a plain season-over sentence becomes a CONFIRMED season-ending INJURY (no manual review).
+     * Hourly cap; the observation is re-issued each run and expires after 7 days without one.
+     */
+    async collectInjuries() {
+      if (!getSchedule) throw Object.assign(Error('Schedule source not configured'), { status: 503 });
+      return store.update(async state => {
+        const at = now();
+        if (state.lastEspnInjuriesFetchAt && at - Date.parse(state.lastEspnInjuriesFetchAt) < 50 * 60000) return { status: 'INJURY_SOURCE_COOLDOWN', changed: false, shouldRecompute: false };
+        const current = await scope();
+        const games = (await getSchedule({ season: String(current.season) })).filter(game => game.week === LAST_FANTASY_WEEK && Date.parse(game.kickoffAt));
+        if (!games.length) throw Error('Fantasy final week schedule unavailable');
+        // Last kickoff of the final week + 6 h: a return after this misses the whole fantasy season.
+        const fantasyEndsAt = new Date(Math.max(...games.map(game => Date.parse(game.kickoffAt))) + 6 * 3600000).toISOString();
+        const response = await fetchImpl(ESPN_INJURIES_URL, { signal: AbortSignal.timeout(20000), redirect: 'error' });
+        if (!response.ok) throw Error(`ESPN injuries unavailable (${response.status})`);
+        const rows = parseEspnInjuries(await response.json());
+        const index = await getIndex({ applyIntelligence: false });
+        const byEspn = new Map([...index].filter(([, p]) => p.espnId && p.active !== false).map(([id, p]) => [p.espnId, id]));
+        const evidence = [], unmatched = [];
+        for (const row of rows) {
+          const found = seasonEndingEvidence(row, { fantasyEndsAt });
+          if (!found) continue;
+          const playerId = matchEspnPlayer(row, index, byEspn)?.playerId;
+          if (!playerId) { unmatched.push(row.name); continue; }
+          if (!['QB', 'RB', 'WR', 'TE', 'K'].includes(index.get(playerId).position)) continue;
+          evidence.push(normalizePlayerObservation({ ...current, playerId, kind: 'INJURY', certainty: 'CONFIRMED', source: ESPN_INJURIES_URL,
+            publishedAt: new Date(at).toISOString(), expiresAt: new Date(at + 7 * 86400000 - 60000).toISOString(),
+            value: { seasonEndingConfirmed: true } }, { ...current, index, now: at, internalSource: 'espn' }));
+        }
+        const result = mergePlayerObservations(state, evidence, at);
+        state.lastEspnInjuriesFetchAt = new Date(at).toISOString();
+        return { ...result, scope: current, status: 'INJURIES_COLLECTED', fantasyEndsAt, rowsRead: rows.length,
+          seasonEnding: evidence.map(row => row.playerName), unmatched, shouldRecompute: result.changed };
       });
     },
     async acknowledgeNews({ deliveryId } = {}) {

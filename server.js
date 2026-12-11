@@ -25,6 +25,7 @@ import {
   getSeasonLeaders as getSeasonLeadersDefault,
   getDefenseMatchups as getDefenseMatchupsDefault,
   getPlayersIndex as getPlayersIndexDefault,
+  getSchedule as getScheduleDefault,
   formatWaiverReport,
   setAuctionCalibrationSource
 } from "./scripts/league-context.js";
@@ -149,7 +150,7 @@ export function createAppServer({
   evaluateOffer = evaluateTradeOffer,
   getStartSit = getStartSitDefault,
   getMatchupContext = getMatchupContextDefault,
-  playerIntelligenceService = createPlayerIntelligenceService({ getIndex: getPlayersIndex }),
+  playerIntelligenceService = createPlayerIntelligenceService({ getIndex: getPlayersIndex, getSchedule: getScheduleDefault }),
   playerIntelligenceToken = process.env.PLAYER_INTELLIGENCE_TOKEN || "",
   modelJobToken = process.env.MODEL_JOB_TOKEN || "",
   runModelJob = async ({ team } = {}) => runWeeklyJob({ supabase: await createSupabaseFromEnv(), team }),
@@ -223,7 +224,7 @@ export function createAppServer({
       if (received.length !== expected.length || !timingSafeEqual(received, expected)) return sendJson(response, 401, { error: 'Unauthorized' });
       try {
         if (url.pathname === '/api/player-intelligence' && request.method === 'GET') return sendJson(response, 200, await playerIntelligenceService.status());
-        if (!['/api/player-intelligence/ingest', '/api/player-intelligence/collect', '/api/player-intelligence/collect-news', '/api/player-intelligence/news/ack'].includes(url.pathname)) return sendJson(response, 404, { error: 'Not found' });
+        if (!['/api/player-intelligence/ingest', '/api/player-intelligence/collect', '/api/player-intelligence/collect-news', '/api/player-intelligence/collect-injuries', '/api/player-intelligence/news/ack'].includes(url.pathname)) return sendJson(response, 404, { error: 'Not found' });
         if (request.method !== 'POST') return sendJson(response, 405, { error: 'Method not allowed' });
         let body = '';
         for await (const chunk of request) {
@@ -235,6 +236,7 @@ export function createAppServer({
         const result = url.pathname.endsWith('/ingest') ? await playerIntelligenceService.ingest(input)
           : url.pathname.endsWith('/news/ack') ? await playerIntelligenceService.acknowledgeNews(input)
           : url.pathname.endsWith('/collect-news') ? await playerIntelligenceService.collectNews({ team: await followedTeam() })
+          : url.pathname.endsWith('/collect-injuries') ? await playerIntelligenceService.collectInjuries()
           : await playerIntelligenceService.collect({ team: await followedTeam(), watchIds: input.watchIds ?? [] });
         if (result.changed) { contextCache.clear(); freeAgentsCache.clear(); }
         return sendJson(response, 200, result);
