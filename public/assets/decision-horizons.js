@@ -3,6 +3,10 @@ import { isCurrentEvidence } from './acquisition-availability.js?v=795bedcaa2';
 
 export const LAST_FANTASY_WEEK = 17;
 const absent = new Set(['Out', 'Doubtful', 'IR', 'PUP', 'Sus', 'NA']);
+export const isAbsentStatus = status => absent.has(status);
+/** One explicit return state: `seasonEndingConfirmed` is true or null, never a "confirmed not over" false. */
+const returnStatusOf = ({ seasonEnding, outThroughWeek, absentNow }) => seasonEnding ? 'SEASON_ENDING_CONFIRMED'
+  : outThroughWeek !== null ? 'OUT_THROUGH_WEEK' : absentNow ? 'RETURN_UNCONFIRMED' : 'NO_PLATFORM_ALERT';
 /** A dated, scoped injury event may confirm an absence, never an inferred return. */
 export function availabilityWindow(player, { week, endWeek, evidence, asOf, season, leagueId, fromWeek = week }) {
   const weeks = Array.from({ length: Math.max(0, endWeek - fromWeek + 1) }, (_, i) => fromWeek + i);
@@ -10,7 +14,8 @@ export function availabilityWindow(player, { week, endWeek, evidence, asOf, seas
   const outThroughWeek = confirmed && Number.isInteger(evidence.outThroughWeek) && evidence.outThroughWeek >= week ? evidence.outThroughWeek : null;
   const seasonEnding = confirmed && evidence.seasonEndingConfirmed === true;
   const eligibleWeeks = seasonEnding ? [] : outThroughWeek !== null ? weeks.filter(w => w > outThroughWeek) : absent.has(player.injuryStatus) ? null : weeks;
-  return { from: fromWeek, to: endWeek, outThroughWeek, seasonEndingConfirmed: seasonEnding,
+  return { from: fromWeek, to: endWeek, outThroughWeek, seasonEndingConfirmed: seasonEnding ? true : null,
+    returnStatus: returnStatusOf({ seasonEnding, outThroughWeek, absentNow: absent.has(player.injuryStatus) }),
     eligibleWeeks, fraction: eligibleWeeks === null || !weeks.length ? null : eligibleWeeks.length / weeks.length,
     basis: confirmed && (seasonEnding || outThroughWeek !== null) ? 'CONFIRMED_ABSENCE' : absent.has(player.injuryStatus) ? 'RETURN_UNCONFIRMED' : 'NO_PLATFORM_ALERT',
     source: confirmed ? evidence.source : null, returnConfirmed: false };
@@ -41,4 +46,18 @@ export function decisionWeeklyProjection(player, w, { projectionsByWeek, week, e
   if (BYE_WEEKS_2026[player.nflTeam] === w || window.seasonEndingConfirmed || window.outThroughWeek !== null && w <= window.outThroughWeek || absent.has(player.injuryStatus) && w === week) return 0;
   const value = projectionsByWeek[w]?.[player.sleeperId]?.pts_ppr;
   return Number.isFinite(value) ? value : null;
+}
+
+/** Availability over the whole decision horizon (qualification, then playoffs when the decision
+ * covers them): a player out through week 14 but back for the playoffs is not "unavailable". */
+export function decisionAvailability(horizons, endWeek) {
+  const qualification = horizons?.QUALIFICATION?.availability ?? null;
+  const playoffs = horizons?.PLAYOFFS?.availability ?? null;
+  if (!playoffs || !Number.isInteger(endWeek) || endWeek < GENERAL_SETTINGS_2026.playoffWeekStart) return qualification;
+  const parts = [qualification, playoffs].filter(window => window && window.to >= window.from);
+  if (!parts.length) return qualification ?? playoffs;
+  const weeks = parts.reduce((sum, window) => sum + window.to - window.from + 1, 0);
+  const eligibleWeeks = parts.some(window => window.eligibleWeeks === null) ? null : parts.flatMap(window => window.eligibleWeeks);
+  return { ...parts[0], from: parts[0].from, to: parts.at(-1).to, eligibleWeeks,
+    fraction: eligibleWeeks === null || !weeks ? null : eligibleWeeks.length / weeks };
 }

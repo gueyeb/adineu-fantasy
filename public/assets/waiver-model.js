@@ -9,8 +9,14 @@
  */
 import { buildProjectedLineup } from "./trade-score.js?v=7c8a9fb427";
 import { BYE_WEEKS_2026, GENERAL_SETTINGS_2026 } from "./league-settings.js?v=886f353394";
+import { LAST_FANTASY_WEEK } from "./decision-horizons.js?v=e8a4c10341";
 
 export const LAST_REGULAR_WEEK = GENERAL_SETTINGS_2026.playoffWeekStart - 1;
+/** Last week a personal waiver decision is valued through. Until the last regular-season week the
+ * horizon is the regular season; from that week on (one week left, or already in the playoffs) it
+ * runs through the fantasy final, so playoff lineup gains count in the action, the cut and the bid.
+ * Playoff weeks are counted at full weight: assumes qualification (assumption on the fit). */
+export const decisionEndWeek = week => (Number.isInteger(week) && week >= LAST_REGULAR_WEEK ? LAST_FANTASY_WEEK : LAST_REGULAR_WEEK);
 export const FANTASY_POSITIONS = ["QB", "RB", "WR", "TE", "K", "DEF"];
 /** $ of FAAB per point of rest-of-season surplus over replacement. Starting calibration: this
  * league's winning bids (Vele $301, Kamara $176, Kyler $181) for season-long starters. */
@@ -197,7 +203,11 @@ export function evaluateRosterFit({ marketRow, myPlayers, paceOf, week, faabRema
   // A promoted player who already had a role keeps it when the starter returns: he is valued on
   // the season's weekly projections, not only on the weeks of the absence.
   const existingRole = marketRow.roleProfile?.profile === "INJURY_PROMOTION_WITH_EXISTING_ROLE";
-  const horizonWeeks = Math.min(remaining, marketRow.events?.roleWeeks > 0 && !existingRole ? marketRow.events.roleWeeks : remaining);
+  // A breakout or season-long role is open-ended: its roleWeeks only stop at the regular season's
+  // end, so they never cut a horizon that runs into the playoffs. Short or confirmed windows still do.
+  const openEndedRole = ["BREAKOUT", "SEASON_LONG"].includes(marketRow.events?.duration) &&
+    marketRow.marketEstimate?.roleWindowSource !== "CONFIRMED_ROLE_EVIDENCE" && marketRow.events?.roleWeeks >= Math.max(1, LAST_REGULAR_WEEK - week + 1);
+  const horizonWeeks = Math.min(remaining, marketRow.events?.roleWeeks > 0 && !existingRole && !openEndedRole ? marketRow.events.roleWeeks : remaining);
   const horizonBasis = existingRole ? "EXISTING_ROLE_REST_OF_SEASON" : marketRow.events?.roleWeeks > 0 && horizonWeeks < remaining ? "TEMPORARY_ROLE_WINDOW" : "REST_OF_SEASON";
   // Bench-option premium of a cut, one named component per input. A missing input contributes
   // nothing and is listed: an unknown option is not a low option.
@@ -399,7 +409,8 @@ export function evaluateRosterFit({ marketRow, myPlayers, paceOf, week, faabRema
     weeklyLineupDeltas: chosen?.weeklyLineupDeltas ?? [], slot: chosen?.weeklyLineupDeltas.find(row => row.slot)?.slot ?? null,
     scenariosAreAlternatives: true, legalTransaction, horizonCovered, coverageIssues: chosen ? [...chosen.coverageIssues, ...(chosen.netGainTotal !== null && chosen.selectionScore === null ? ["CUT_OPTION_VALUE_UNKNOWN"] : [])] : ["NO_LEGAL_CUT"],
     coverageBlockers: [...new Map((chosen?.coverageBlockers ?? []).map(row => [`${row.week}:${row.playerId}`, row])).values()],
-    assumptions: [...(reserveIds.size ? ["RESERVE_PLAYERS_NOT_STARTABLE"] : []), ...(absentAssumedOut.size ? ["ABSENT_UNPROJECTED_COUNTED_AS_ZERO"] : [])],
+    assumptions: [...(reserveIds.size ? ["RESERVE_PLAYERS_NOT_STARTABLE"] : []), ...(absentAssumedOut.size ? ["ABSENT_UNPROJECTED_COUNTED_AS_ZERO"] : []),
+      ...(endWeek > LAST_REGULAR_WEEK ? ["PLAYOFF_WEEKS_ASSUME_QUALIFICATION"] : [])],
     absentAssumedOut: [...absentAssumedOut.values()],
     cutSelection: !chosen ? "NO_LEGAL_CUT" : !chosen.sleeperId ? "OPEN_ROSTER_SLOT" : !cutRanked ? "UNRANKED_INCOMPLETE_COVERAGE" : candidates.length === 1 ? "ONLY_ELIGIBLE_CUT" : "RANKED_BY_NET_GAIN",
     cutExclusions,
@@ -455,6 +466,9 @@ export function classifyWaiverDecision({ position, marketScore = 0, flags = [], 
   let recommendedAction = netGain >= 1.5 && immediateValue >= 38 ? "ADD_NOW"
     : netGain > 0 && (immediateValue >= 15 || (decisionClass === "STREAMER" && !streamerWithoutTargetGain)) ? "CLAIM_IF_CHEAP"
     : strategicUpside >= 40 || incompleteStreamingOpportunity || streamerWithoutTargetGain ? "WATCH"
+    // A positive net gain that only starts later in the horizon (a playoff week) is not a reason to
+    // move now, but it is not "nothing" either.
+    : netGain > 0 && horizonCovered ? "WATCH"
     // Without a covered comparison against the cuts there is no negative verdict to give.
     : !horizonCovered || !legalTransaction ? "UNDETERMINED"
     : "IGNORE";
@@ -463,9 +477,16 @@ export function classifyWaiverDecision({ position, marketScore = 0, flags = [], 
     else if (!availability.canAddNow) recommendedAction = availability.availability === "WAIVER_LOCKED" ? "CLAIM_IF_CHEAP" : "WATCH";
     else if (recommendedAction === "CLAIM_IF_CHEAP") { recommendedAction = "WATCH"; optionalFreeAdd = true; }
   }
-  if (unavailable) { recommendedAction = "WATCH"; optionalFreeAdd = false; }
+  // Absent on the whole horizon (season over, or out through its last week): nothing to watch.
+  // Fantasy season over for him (season-ending injury, or out through the final week): nothing to
+  // watch. A confirmed absence that ends before the final still leaves a playoff stash: WATCH.
+  const fantasySeasonOver = availabilityWindow?.seasonEndingConfirmed === true ||
+    Number.isInteger(availabilityWindow?.outThroughWeek) && availabilityWindow.outThroughWeek >= LAST_FANTASY_WEEK;
+  if (unavailable) { recommendedAction = fantasySeasonOver ? "IGNORE" : "WATCH"; optionalFreeAdd = false; }
   const interpretation = optionalFreeAdd ? "Free agent: a modest gain at no FAAB cost — an optional free add, not a priority."
     : streamerWithoutTargetGain ? "Rest-of-season edge only: no lineup gain this week, so no claim now."
+    : recommendedAction === "WATCH" && netGain > 0 && !(targetWeekDelta > 0)
+    ? "Net lineup gain only in later weeks of the horizon (playoffs): no move needed now; re-check before it starts."
     : recommendedAction === "WATCH" && netGain <= 0
     ? "High league-market upside, but not worth cutting a current bench asset today."
     : recommendedAction === "CLAIM_IF_CHEAP"
@@ -474,7 +495,7 @@ export function classifyWaiverDecision({ position, marketScore = 0, flags = [], 
         ? "Meaningful net lineup upgrade after accounting for the likely cut."
         : "No actionable edge for this roster today.";
   const actionBlockers = [
-    ...(unavailable ? [availabilityFactor === null ? "RETURN_DATE_UNCONFIRMED" : "PLAYER_UNAVAILABLE_TARGET_WEEK"] : []),
+    ...(unavailable ? [fantasySeasonOver ? "FANTASY_SEASON_OVER" : availabilityFactor === null ? "RETURN_DATE_UNCONFIRMED" : "PLAYER_UNAVAILABLE_TARGET_WEEK"] : []),
     ...(!legalTransaction ? ["NO_LEGAL_TRANSACTION"] : []),
     ...(!horizonCovered ? ["INCOMPLETE_HORIZON"] : []),
     ...(!availability || availability.canStartTargetWeek !== true ? ["TARGET_WEEK_ELIGIBILITY_UNVERIFIED"] : []),
@@ -482,6 +503,7 @@ export function classifyWaiverDecision({ position, marketScore = 0, flags = [], 
     ...(streamerWithoutTargetGain ? ["NO_TARGET_WEEK_GAIN"] : [])
   ];
   return { availabilityWindow, optionalFreeAdd, immediateValue, strategicUpside, decisionClass, recommendedAction,
-    interpretation: recommendedAction === "UNDETERMINED" ? `No verdict: the comparison with the cuts is incomplete (${actionBlockers.join(", ")}). Not a negative decision.`
+    interpretation: unavailable && fantasySeasonOver ? "Confirmed out for the rest of the fantasy season: no acquisition value."
+      : recommendedAction === "UNDETERMINED" ? `No verdict: the comparison with the cuts is incomplete (${actionBlockers.join(", ")}). Not a negative decision.`
       : actionBlockers.length ? `Conditional scenario: ${actionBlockers.join(", ")}.` : interpretation, actionBlockers };
 }

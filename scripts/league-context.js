@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { createPlayerIntelligenceStore, applyPlayerIntelligence } from "./player-intelligence.js";
 import { buildObjectiveFits } from "./decision-objectives.js";
-import { LAST_FANTASY_WEEK, decisionWeeklyProjection } from "../public/assets/decision-horizons.js";
+import { LAST_FANTASY_WEEK, decisionWeeklyProjection, isAbsentStatus } from "../public/assets/decision-horizons.js";
 import { buildWaiverSchedule, formatWaiverSchedule } from "../public/assets/waiver-schedule.js";
 import { buildLeagueRosterSnapshot } from "../public/assets/league-trade-intelligence.js";
 import { buildWeeklyRankings } from "../public/assets/weekly-rankings.js";
@@ -48,6 +48,7 @@ import {
   FANTASY_POSITIONS,
   LAST_REGULAR_WEEK,
   PRICE_PER_POINT,
+  decisionEndWeek,
   evaluateMarket
 } from "../public/assets/waiver-model.js";
 
@@ -805,7 +806,7 @@ export async function getFreeAgents({
     const projectionCovered = (player, w) => Number.isFinite(weeklyPaceOf(player, w));
     const activeCount = myPlayers.filter(p => !protectedIds.has(String(p.sleeperId))).length;
     const hasOpenRosterSlot = activeCount < STARTER_SLOT_ORDER.length + ROSTER_SETTINGS_2026.benchSlots;
-    fitContext = { rosterPreferences, myPlayers, paceOf, weeklyPaceOf, projectionCovered, frozenSlots, hasOpenRosterSlot, starterTeId: (roster.starters || [])[STARTER_SLOT_ORDER.indexOf("TE")] ?? null, starterIds, lockedIds, protectedIds, reserveIds: new Set(protectedIds), replacementByPosition, playoffEndWeek: LAST_FANTASY_WEEK, faabRemaining: calculateFaabRemaining(GENERAL_SETTINGS_2026.waiver.budget, roster.settings?.waiver_budget_used) };
+    fitContext = { rosterPreferences, myPlayers, paceOf, weeklyPaceOf, projectionCovered, frozenSlots, hasOpenRosterSlot, starterTeId: (roster.starters || [])[STARTER_SLOT_ORDER.indexOf("TE")] ?? null, starterIds, lockedIds, protectedIds, reserveIds: new Set(protectedIds), replacementByPosition, endWeek: decisionEndWeek(week), playoffEndWeek: LAST_FANTASY_WEEK, faabRemaining: calculateFaabRemaining(GENERAL_SETTINGS_2026.waiver.budget, roster.settings?.waiver_budget_used) };
   }
 
   // Real prices of this league, per position, for claims the model cannot price.
@@ -934,6 +935,19 @@ const formatEntry = player => {
     (entry.recentDrop ? ` · coupé le ${entry.recentDrop.droppedAt}, déblocage non vérifié` : "") +
     (ripple.length ? ` · Ripple à réévaluer (aucune part attribuée) : ${ripple.join(" ; ")}` : "");
 };
+/** Same reading as the decision: an absent player counts 0 this week (Sleeper keeps stale
+ * projections for Out/IR players), and his rest of season is not a number until a return is known. */
+export const formatWeekAndRos = (player, week) => {
+  const projection = player.weekProjection ?? player.waiver?.projectedPpg ?? "n/d";
+  const ros = player.waiver?.rosPpg ?? "n/d";
+  if (!isAbsentStatus(player.injuryStatus)) return `S${week} ${projection} · ROS ${ros}`;
+  const window = player.projectionHorizons?.QUALIFICATION?.availability;
+  const rosText = window?.returnStatus === "SEASON_ENDING_CONFIRMED" ? "0 (saison terminée, confirmé)"
+    : window?.returnStatus === "OUT_THROUGH_WEEK" ? `n/d (absent jusqu'en S${window.outThroughWeek} incluse, confirmé ; Sleeper ${ros})`
+    : `n/d (retour non confirmé ; Sleeper ${ros})`;
+  return `S${week} 0 (${player.injuryStatus}, Sleeper ${projection}) · ROS ${rosText}`;
+};
+
 const formatNextUnlock = scenario => !scenario ? "" : scenario.status !== "EVALUATED"
   ? ` · Prochain déblocage : ${scenario.status}`
   : ` · Prochain déblocage (scénario, non exécutable) : S${scenario.startWeek}, ${scenario.unlockVerified ? `déblocage ${scenario.unlockAt}` : "déblocage non vérifié"}, horizon ${scenario.horizonWeeks} sem, net ${scenario.netGainTotal ?? "n/d"} pts, coupe ${scenario.dropCandidate?.name || "n/d"}, plafond indicatif ${scenario.indicativeMaxBid ?? "n/d"} $`;
@@ -975,9 +989,10 @@ export function formatWaiverReport({ byPosition, week, waiverSchedule = null, fa
       const adp = Number.isFinite(player.market?.sleeperAdp) ? ` · ADP ${player.market.sleeperAdp}` : "";
       const note = player.adineu?.thesis ? ` — ${player.adineu.thesis}` : "";
       const waiver = player.waiver
-        ? ` · ${player.waiver.category} · S${week} ${player.weekProjection ?? player.waiver.projectedPpg ?? "n/d"} · ROS ${player.waiver.rosPpg ?? "n/d"} · FAAB marché ${player.waiver.faabMarket?.join("–") || "n/d"} $` +
+        ? ` · ${player.waiver.category} · ${formatWeekAndRos(player, week)} · FAAB marché ${player.waiver.faabMarket?.join("–") || "n/d"} $` +
           (player.waiver.decision ? ` · Disponibilité ${formatAvailability(player.availability)} · Mode ${formatAcquisitionMode(player.waiver.acquisitionMode, player.availability)} · Action ${player.waiver.decision.recommendedAction}${player.waiver.decision.optionalFreeAdd ? " (ajout libre optionnel : gain modeste, aucun FAAB)" : ""} · Classe ${player.waiver.decision.decisionClass} · Immédiat ${player.waiver.decision.immediateValue} · Stratégique ${player.waiver.decision.strategicUpside}` : "") +
-          (Number.isFinite(player.waiver.usageScore) ? ` · Usage ${player.waiver.usageScore}${player.waiver.usageSignal ? ` ${player.waiver.usageSignal}` : ""}` : "") +
+          // A buy-low signal compares past production with xFP: meaningless for a player who cannot play.
+          (Number.isFinite(player.waiver.usageScore) ? ` · Usage ${player.waiver.usageScore}${player.waiver.usageSignal && !isAbsentStatus(player.injuryStatus) ? ` ${player.waiver.usageSignal}` : ""}` : "") +
           (player.waiver.fit ? ` · Priorité ${player.waiver.fit.priorityScore} · Capture ${player.waiver.fit.fitScore}% · Delta S${week} ${player.waiver.fit.targetWeekDelta ?? "n/d"} · Gain brut ${player.waiver.fit.grossGainTotal ?? "n/d"} sur ${player.waiver.fit.horizonWeeks} sem · Gain net total ${player.waiver.fit.netGainTotal ?? "n/d"} · Gain net moyen ROS ${player.waiver.fit.netGainPerWeek ?? "n/d"} pts/sem · Coupe ${player.waiver.fit.dropCandidate?.name || "n/d"} (${player.waiver.fit.dropCostPerWeek ?? "n/d"} pts/sem) · Max ${player.waiver.fit.faabMaxForMe} $${player.waiver.fit.cutSelection ? ` · Sélection coupe ${player.waiver.fit.cutSelection}` : ""}${formatDropCost(player.waiver.fit.dropCostComponents)}` : "") +
           formatEntry(player) + formatNextUnlock(player.nextUnlockScenario) + (player.teRosterUtility ? ` · ${formatTeRosterUtility(player.teRosterUtility)}` : '') +
           ` · ${formatMaxBid(player.waiver)} · ${player.waiver.bidStatus === "NOT_DETERMINED" ? `Enchère non déterminée (${player.waiver.bidUndeterminedReason})` : `Enchère proposée ${player.waiver.suggestedBid ?? "n/d"} $${player.waiver.bidBasis === "LEAGUE_MEDIAN_WINNING_BID_CAPPED_BY_PERSONAL_CEILING" ? ` (médiane des enchères gagnantes ${player.position} de la ligue : ${player.waiver.leagueBidReference.median} $, bornée par ton plafond)` : ""}${player.waiver.auction ? ` (rivaux : ${formatAuction(compactAuction(player.waiver.auction))} — estimation non calibrée)` : ""}${player.waiver.bidNote === "ZERO_MARKET_ESTIMATE_NOT_A_GUARANTEE" ? ` (marché estimé à 0 $, sans garantie : marge jusqu'au plafond de ${player.waiver.personalMaxBid} $)` : ""}`} · % initial ${player.waiver.bidPctInitial ?? "n/d"} · % restant ${player.waiver.bidPctRemaining ?? "n/d"}` +

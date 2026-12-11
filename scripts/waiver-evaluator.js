@@ -1,5 +1,6 @@
 import { buildTeRosterUtility } from './te-roster-utility.js';
 import { evaluateRosterFit, classifyWaiverDecision, LAST_REGULAR_WEEK } from '../public/assets/waiver-model.js';
+import { decisionAvailability } from '../public/assets/decision-horizons.js';
 import { GENERAL_SETTINGS_2026 } from '../public/assets/league-settings.js';
 import { buildProjectedLineup } from '../public/assets/trade-score.js';
 import { lineupGain, priceToWin } from '../public/assets/faab-auction.js';
@@ -34,7 +35,10 @@ export function evaluateNextUnlockScenario({ row, availability, rosterContext, w
   // Verified only by dated operator evidence; the league's weekly run gives a deduced date.
   const unlockVerified = unlockKnown && availability.waiverProcessesAtSource === "OPERATOR_EVIDENCE";
   const unlockInferred = unlockKnown && !unlockVerified;
-  const horizon = week + 1 <= LAST_REGULAR_WEEK ? horizonFor(row) : null;
+  // The decision horizon may run through the playoffs (decisionEndWeek): a lock in the last
+  // regular week still leaves playoff weeks to evaluate.
+  const lastWeek = rosterContext?.endWeek ?? LAST_REGULAR_WEEK;
+  const horizon = week + 1 <= lastWeek ? horizonFor(row) : null;
   const base = { executableNow: false, reviewAction: "REVALIDATE_AT_UNLOCK", unlockVerified,
     unlockAt: unlockKnown ? availability.waiverProcessesAt : null, unlockInferred,
     unlockSource: unlockVerified ? availability.evidence?.[0]?.source ?? null : unlockInferred ? "LEAGUE_RULES_INFERRED" : null,
@@ -42,11 +46,11 @@ export function evaluateNextUnlockScenario({ row, availability, rosterContext, w
     scheduleSource: horizon?.source ?? null, horizonWeeks: null, horizonCovered: false, coverageIssues: [], coverageBlockers: [],
     targetWeekDelta: null, grossGainTotal: null, netGainTotal: null, weeklyLineupDeltas: [], dropCandidate: null, cutSelection: null,
     indicativeMaxBid: null, indicativeMarketRange: row.faabMarket ?? null, marketRangeBasis: "CURRENT_WEEK_MARKET_ESTIMATE" };
-  if (week + 1 > LAST_REGULAR_WEEK) return { ...base, status: "NO_REGULAR_SEASON_WEEK_LEFT" };
+  if (week + 1 > lastWeek) return { ...base, status: lastWeek > LAST_REGULAR_WEEK ? "NO_DECISION_WEEK_LEFT" : "NO_REGULAR_SEASON_WEEK_LEFT" };
   if (!horizon) return { ...base, status: "HORIZON_UNKNOWN", coverageIssues: ["NEXT_WEEK_SCHEDULE_UNVERIFIED"] };
   if (!rosterContext) return { ...base, status: "NO_ROSTER_CONTEXT" };
   // The locked week consumes one week of a temporary role; nothing is extended beyond it.
-  const remainingNow = Math.max(1, LAST_REGULAR_WEEK - week + 1);
+  const remainingNow = Math.max(1, lastWeek - week + 1);
   const roleWeeks = row.events?.roleWeeks > 0 ? row.events.roleWeeks : 0;
   const temporary = roleWeeks > 0 && roleWeeks < remainingNow && row.roleProfile?.profile !== "INJURY_PROMOTION_WITH_EXISTING_ROLE";
   if (temporary && roleWeeks - (horizon.startWeek - week) <= 0) return { ...base, status: "ROLE_WINDOW_ENDS_BEFORE_UNLOCK", coverageIssues: ["NO_ROLE_WEEK_AFTER_UNLOCK"] };
@@ -111,7 +115,7 @@ export function createWaiverEvaluator({ fitContext, week, availabilityFor, owner
       targetWeekDelta: fit?.targetWeekDelta ?? null,
       position: row.position,
       injuryStatus: row.injuryStatus,
-      availabilityWindow: row.projectionHorizons?.QUALIFICATION?.availability ?? null,
+      availabilityWindow: decisionAvailability(row.projectionHorizons, rosterContext?.endWeek ?? LAST_REGULAR_WEEK),
       marketScore: row.marketScore,
       flags: row.events.flags,
       usageSignal: row.usageSignal,

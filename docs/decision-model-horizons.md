@@ -1,6 +1,6 @@
 # Decision model: qualification and playoffs
 
-The acquisition plan still optimizes qualification through week 14. Each displayed candidate also exports independent `objectiveFits` for qualification, the full playoffs (15–17), and each playoff week. Each fit compares legal roster alternatives on that window with the same lineup optimizer and cut costs. These future scenarios are not executable plans: locks, acquisitions, role and availability must be revalidated. Their gains are never added to qualification gains or interpreted as playoff odds. Missing weekly projections leave the window unpriced. Sleeper projections are fetched through week 17; regular-season coverage remains reported separately.
+Before the last regular-season week the acquisition plan optimizes qualification through week 14; from week 14 on, the decision horizon runs through week 17 (see « Playoff gains in the decision » below). Each displayed candidate also exports independent `objectiveFits` for qualification, the full playoffs (15–17), and each playoff week. Each fit compares legal roster alternatives on that window with the same lineup optimizer and cut costs. These future scenarios are not executable plans: locks, acquisitions, role and availability must be revalidated. Their gains are never added to qualification gains or interpreted as playoff odds. Missing weekly projections leave the window unpriced. Sleeper projections are fetched through week 17; regular-season coverage remains reported separately.
 
 ## Confirmed injury evidence
 
@@ -30,3 +30,13 @@ Coach and AI SOS lines also print the explanatory `FANTASY_PLAYOFFS` window with
 
 - `public/assets/handcuff-value.js`, AI context section « HANDCUFFS ». Roster pairs (two RBs of one NFL team): standalone lineup gain vs gain if the starter is out (S15–17, no bye). Outside backups of each starting RB: holder (rival = trade only, or free agent) and the same conditional gain. A same-team RB rated above my starter is `LEAD_BACK` (shared backfield), never insurance. All values use the player's current rate: lower bound, no injury probability, never added to a gain, bid or cut cost.
 - `groupLineupMovements` drops pure slot permutations (same starters, e.g. WR1 ↔ WR2: the total cannot change). A movement that starts a Questionable player names the benched starter as the fallback.
+
+## Playoff gains in the decision and season-over absences (11/12/2026)
+
+- `decisionEndWeek(week)` (`waiver-model.js`): week 14 (the last regular week) or later → 17, otherwise 14. The live fit context carries `endWeek`, so the net gain, the cut, the personal ceiling and the action count playoff lineup gains. Playoff weeks have full weight: assumption `PLAYOFF_WEEKS_ASSUME_QUALIFICATION` on the fit (no playoff-probability discount). Once the horizon reaches 17 the separate playoff cut guard is `NOT_APPLICABLE`: the loss is already in the gross gain. Archived inputs without `endWeek` replay on week 14.
+- An open-ended role (`BREAKOUT`/`SEASON_LONG` without confirmed role evidence) is no longer cut at week 14 by its `roleWeeks`; short or confirmed windows still are (a one-week rental stays one week).
+- A positive covered net gain with no target-week gain (gain only in the playoffs) is `WATCH`, never `IGNORE`.
+- `nextUnlockScenario` uses the same horizon: a player locked in week 14 is re-evaluated from week 15 (`NO_DECISION_WEEK_LEFT` only after the final).
+- Availability: `availabilityWindow` exports `returnStatus` (`SEASON_ENDING_CONFIRMED` / `OUT_THROUGH_WEEK` / `RETURN_UNCONFIRMED` / `NO_PLATFORM_ALERT`); `seasonEndingConfirmed` is `true` or `null`, never `false`. The waiver class reads `decisionAvailability` (qualification + playoffs windows when the horizon covers them), so a player out through week 14 but back for the playoffs is not "unavailable".
+- A confirmed season-ending injury, or a confirmed absence through week 17, is `IGNORE` (`FANTASY_SEASON_OVER`); an unknown return stays `INJURED_STASH`/`WATCH`. The IR label alone never ends a season.
+- Waiver report: an absent player prints `S{n} 0 (IR, Sleeper x)` and an unknown ROS (`n/d`, Sleeper value in brackets), and his BUY_LOW signal is hidden. Case: David Montgomery (IR, season over per the Texans on 9/12) printed `S14 7.9 · ROS 7.9 · BUY_LOW` while the engine counted 0.
