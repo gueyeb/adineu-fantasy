@@ -1,10 +1,11 @@
 import { rosterOptionLabel } from "./manager-identity.js?v=7f451cdf4d";
 import { loadSavedTeam, matchesSavedTeam } from "./team-preference.js?v=b80fa08465";
 import { renderRecentTransactions } from "./transaction-view.js?v=76b996b5b8";
-import { renderTradeImpact, tradeImpactScale } from "./trade-card-view.js?v=eded601885";
+import { renderTradeImpact, tradeImpactScale } from "./trade-card-view.js?v=5c56278a66";
 import { renderFreshness } from "./freshness.js?v=1e03edf4b4";
 import { renderLineupChanges } from "./start-sit-view.js?v=587fd29d5d";
 import { renderWaiverDecisionBoard, waiverAvailabilityLabel } from "./waiver-decision-view.js?v=bb896a5c85";
+import { calculatorLineupBlocker, renderCalculatorOffer } from "./calculator-view.js?v=19795e2130";
 import { formatTradeTiming, formatTradeWeekFrame, formatTradeWindowNotice, tradeWindowStatus } from "./trade-timing.js?v=1f928c0f6b";
 import { formatWaiverSchedule } from "./waiver-schedule.js?v=967a249e30";
 import { normalizeTradeIntent, tradeIntentStorageKey, targetWeekTradeImpact, compareTargetWeekImpacts, LAST_TRADE_TARGET_WEEK } from "./trade-target.js?v=4eaa5fff7c";
@@ -517,17 +518,18 @@ export async function renderTradesPage(container) {
 
     function updateCalcResult() {
       const resultBox = document.getElementById("calc-result");
+      updateLineupImpact();
       if (sideA.length === 0 && sideB.length === 0) {
         resultBox.innerHTML = `<span style="color:var(--muted); font-size:0.9rem;">Sélectionne des joueurs des deux côtés pour évaluer l'échange en direct.</span>`;
         return;
       }
 
-      updateLineupImpact();
       const evalTrade = evaluateTrade({ sideA, sideB });
       const floorOnly = sideA.length > 0 && sideB.length > 0 && [...sideA, ...sideB].every(p => calculatePlayerTradeValue(p) === 1);
       const verdictColor = floorOnly ? "var(--muted)" : evalTrade.verdict === "FAIR" ? "var(--grass)" : evalTrade.verdict.startsWith("SLIGHT") ? "var(--gold)" : "var(--red)";
 
       resultBox.innerHTML = `
+        <h3 class="calc-title calc-market-title">Repère marché · indice 1–100, pas des points de lineup</h3>
         <div style="display:flex; justify-content:center; align-items:center; gap:16px; margin-bottom:16px;">
           <span style="font-size:1.4rem; font-weight:800; color:${verdictColor}; font-family:var(--display); text-transform:uppercase;">
             ${floorOnly ? "Valeurs au plancher : équilibre indéterminé" : evalTrade.label}
@@ -583,8 +585,13 @@ export async function renderTradesPage(container) {
         return owners.size === 1 && !owners.has(null) ? [...owners][0] : null;
       };
       const a = rosterOf(sideA), b = rosterOf(sideB);
-      if (!sideA.length || !sideB.length || a === null || b === null || a === b) { box.style.display = "none"; return; }
       const request = ++lineupRequest;
+      const blocker = calculatorLineupBlocker({ giveCount: sideA.length, receiveCount: sideB.length, giveRoster: a, receiveRoster: b });
+      if (!sideA.length || !sideB.length || blocker) {
+        box.style.display = blocker ? "" : "none";
+        box.innerHTML = blocker ? `<p class="calc-empty">${escapeHtml(blocker)}</p>` : "";
+        return;
+      }
       box.style.display = "";
       box.innerHTML = `<span style="color:var(--muted);">Calcul de l'impact sur les lineups…</span>`;
       let offer = null;
@@ -594,17 +601,7 @@ export async function renderTradesPage(container) {
       } catch {}
       if (request !== lineupRequest) return;
       if (!offer) { box.innerHTML = `<span style="color:var(--muted);">Impact lineup indisponible pour le moment.</span>`; return; }
-      const signed = value => `${value > 0 ? "+" : ""}${value}`;
-      const ev = offer.scenarios.evidence;
-      box.innerHTML = `
-        <h3 style="margin:0 0 8px; font-size:1rem;">Simulation future de lineup (${offer.scenarios.weeks ? `S${offer.scenarios.weeks.from}–S${offer.scenarios.weeks.to}` : "aucune semaine affectable"})</h3>
-        <p class="note" style="margin:0 0 8px;">${escapeHtml(formatTradeWeekFrame(offer.weekFrame ?? offer.scenarios.weekFrame))}</p>
-        <p style="margin:0 0 10px; font-size:0.85rem;">Impact de lineup moyen estimé (${offer.scenarios.weeks ? `S${offer.scenarios.weeks.from}–S${offer.scenarios.weeks.to}` : "horizon indisponible"}) : <strong>${escapeHtml(offer.mine.team)} ${signed(offer.seasonAverage.myDeltaPerWeek)} pts/sem</strong> · ${escapeHtml(offer.theirs.team)} ${signed(offer.seasonAverage.theirDeltaPerWeek)} pts/sem</p>
-        ${ev.returnAssumptions?.length ? `<p class="note">${ev.returnAssumptions.map(row => `${escapeHtml(row.name)} (${escapeHtml(row.status)}) : hypothèse S${row.week}, ${row.basis === "FUTURE_PROJECTION_ASSUMPTION" ? "projection future publiée" : "durée forfaitaire du modèle"}, retour et activation non confirmés${row.traded ? "" : " (joueur conservé dans le roster)"}`).join(" · ")}</p>` : ""}
-        <table style="width:100%; font-size:0.85rem;"><thead><tr><th style="text-align:left;">Scénario · impact cumulé ${offer.scenarios.weeks ? `S${offer.scenarios.weeks.from}–S${offer.scenarios.weeks.to}` : "(horizon indisponible)"}</th><th>${escapeHtml(offer.mine.team)}</th><th>${escapeHtml(offer.theirs.team)}</th></tr></thead><tbody>
-          ${offer.scenarios.scenarios.map(row => `<tr><td>${escapeHtml(row.label)}${Object.keys(row.returnWeeks).length ? ` <small style="color:var(--muted);">(${Object.entries(row.returnWeeks).map(([name, week]) => `${escapeHtml(name)} S${week}`).join(", ")})</small>` : ""}</td><td style="text-align:center;">${signed(row.myTotal)} pts au total</td><td style="text-align:center;">${signed(row.theirTotal)} pts au total</td></tr>`).join("")}
-        </tbody></table>
-        <p class="note" style="margin:10px 0 0;">Preuve ${escapeHtml(ev.quality)}${ev.projectionGaps.length ? ` · sans projection Sleeper : ${escapeHtml(ev.projectionGaps.join(", "))}` : ""}${ev.emptySlotWeeks.length ? ` · slot à 0 d'un seul côté (bye) : ${escapeHtml(ev.emptySlotWeeks.map(row => `${row.team === "mine" ? offer.mine.team : offer.theirs.team} S${row.week} ${row.slots.join("/")}`).join(", "))} — l'écart inclut un streamer` : ""} · ${escapeHtml(ev.notes.join(" "))}</p>`;
+      box.innerHTML = `<h3 class="calc-title">Impact sur les lineups</h3>${renderCalculatorOffer(offer, { weekFrameText: formatTradeWeekFrame(offer.weekFrame ?? offer.scenarios.weekFrame) })}`;
     }
 
     function renderSideList(side, containerId) {

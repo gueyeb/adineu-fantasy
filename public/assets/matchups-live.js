@@ -6,7 +6,7 @@ import { renderFinalStandings, renderPlayoffBracket, renderSeasonBanner, renderS
 import { sleeperManager } from "./rivalry-week.js?v=adb53f3728";
 import { describeIdentity, teamLabel } from "./manager-identity.js?v=7f451cdf4d";
 import { buildWeeklyAwards, resolveCompletedAwardsWeek } from "./weekly-awards.js?v=fbe776fba5";
-import { renderWeeklyAwards } from "./weekly-awards-view.js?v=c6d4c4f525";
+import { renderWeeklyAwards } from "./weekly-awards-view.js?v=0c3dc4f1ae";
 import { resolveOperationalWeek } from "./nfl-week.js?v=8f9fa3f5b2";
 import { estimateBaselineProjectedPpg } from "./trade-value.js?v=2c9caa87cf";
 import { estimatePregameWinProbability, pregameEstimatePresentation } from "./win-probability.js?v=71b4f153fa";

@@ -1,5 +1,5 @@
 import { renderSosExplorer } from "./sos-explorer.js?v=daa03e9336";
-import { renderDashboard } from "./public-week.js?v=7d90af6072";
+import { renderDashboard } from "./public-week.js?v=e65d56bcf5";
 import { loadSavedTeam, matchesSavedTeam } from "./team-preference.js?v=b80fa08465";
 import { buildStandingsViewModel, buildRankChartModel } from "./standings-view.js?v=27af934c80";
 import {
@@ -27,8 +27,8 @@ import {
 } from "./rivalry-week.js?v=adb53f3728";
 import { buildRivalryStatusModel, buildRivalryCardModel } from "./rivalry-view.js?v=4a872f50ef";
 import { accountNote, describeIdentity, managerLabel, teamLabel } from "./manager-identity.js?v=7f451cdf4d";
-import { renderTradesPage } from "./trade-ui.js?v=4c72db6c3a";
-import { renderMatchupsHub } from "./matchups-live.js?v=bc99095887";
+import { renderTradesPage } from "./trade-ui.js?v=d2b25cb462";
+import { renderMatchupsHub } from "./matchups-live.js?v=1dcb9da90f";
 import { calculatePlayoffRace } from "./playoff-race.js?v=4133a5df17";
 import { calculateLuck, calculateRankHistory } from "./standings-luck.js?v=0664490db9";
 import { resolveOperationalWeek } from "./nfl-week.js?v=8f9fa3f5b2";

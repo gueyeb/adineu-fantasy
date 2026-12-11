@@ -2731,3 +2731,17 @@ table tbody tr.is-mine td:first-child { box-shadow: inset 3px 0 0 var(--grass); 
   .h2-recent-item { grid-template-columns: 26px minmax(0, 1fr) auto; gap: 8px; padding: 6px 8px; }
   .h2-recent-score { font-size: 0.75rem; }
 }
+
+/* ADIN-19 B2 — Trade Calculator: weekly average, cumulative scenarios and market kept apart. */
+.calc-title { margin: 0 0 12px; font-size: 1rem; }
+.calc-market-title { color: var(--muted); font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; }
+.calc-block { margin: 0 0 16px; padding: 12px 0 0; border-top: 1px solid var(--line); }
+.calc-block h3 { margin: 0 0 8px; font-size: .9rem; }
+.calc-block summary { cursor: pointer; font-weight: 700; font-size: .85rem; }
+.calc-block ul { margin: 8px 0; padding-left: 18px; font-size: .82rem; }
+.calc-block .table-wrap table.calc-scenario-table { width: 100%; min-width: 0; table-layout: fixed; font-size: .85rem; }
+.calc-scenario-table td, .calc-scenario-table th { white-space: normal; padding: 8px 6px; }
+.calc-scenario-table th:first-child { width: 50%; }
+.calc-scenario-table td + td, .calc-scenario-table th + th { text-align: right; font-variant-numeric: tabular-nums; }
+.calc-scenario-table td + td { white-space: nowrap; }
+.calc-empty { margin: 0; color: var(--muted); font-size: .85rem; }

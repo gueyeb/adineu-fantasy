@@ -44,20 +44,20 @@ function bar(label, value, scale, mine) {
 }
 
 /** Summary sentence + two diverging bars centred on zero (pts/sem estimés). */
-export function renderTradeImpact(score, { partnerName = "Partenaire", scale = tradeImpactScale([score]) } = {}) {
+export function renderTradeImpact(score, { partnerName = "Partenaire", mineName = "Toi", scale = tradeImpactScale([score]), axisNote = "échelle commune aux offres affichées" } = {}) {
   const mine = score?.my_lineup_delta ?? null;
   const theirs = score?.their_lineup_delta ?? null;
   const window = tradeWindowLabel(score);
   const period = window ? ` sur ${window}` : "";
   const sentence = mine === null || theirs === null
     ? "Gain de lineup non déterminé pour au moins une équipe (couverture incomplète)."
-    : `Toi ${signed(mine)}, ${escape(partnerName)} ${signed(theirs)} pts/sem estimés${period}.`;
+    : `${escape(mineName)} ${signed(mine)}, ${escape(partnerName)} ${signed(theirs)} pts/sem estimés${period}.`;
   const reserves = tradeReserves(score);
   return `<div class="tc-impact">`
     + `<p class="tc-summary">${sentence}</p>`
-    + `<div class="tc-bars" role="img" aria-label="${escape(`Gain de lineup : toi ${signed(mine)}, ${partnerName} ${signed(theirs)} pts/sem estimés`)}">`
-    + bar("Toi", mine, scale, true) + bar(partnerName, theirs, scale, false)
-    + `<small class="tc-axis">pts/sem estimés${window ? ` · moyenne ${window}` : ""} · échelle commune aux offres affichées</small></div>`
+    + `<div class="tc-bars" role="img" aria-label="${escape(`Gain de lineup : ${mineName} ${signed(mine)}, ${partnerName} ${signed(theirs)} pts/sem estimés`)}">`
+    + bar(mineName, mine, scale, true) + bar(partnerName, theirs, scale, false)
+    + `<small class="tc-axis">pts/sem estimés${window ? ` · moyenne ${window}` : ""}${axisNote ? ` · ${escape(axisNote)}` : ""}</small></div>`
     + (reserves.length ? `<ul class="tc-reserves">${reserves.map(text => `<li>${escape(text)}</li>`).join("")}</ul>` : "")
     + `</div>`;
 }
