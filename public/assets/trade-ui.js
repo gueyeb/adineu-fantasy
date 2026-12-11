@@ -1,4 +1,5 @@
 import { rosterOptionLabel } from "./manager-identity.js?v=7f451cdf4d";
+import { loadSavedTeam, matchesSavedTeam } from "./team-preference.js?v=b80fa08465";
 import { renderRecentTransactions } from "./transaction-view.js?v=76b996b5b8";
 import { renderTradeImpact, tradeImpactScale } from "./trade-card-view.js?v=eded601885";
 import { renderFreshness } from "./freshness.js?v=1e03edf4b4";
@@ -68,9 +69,47 @@ export async function renderTradesPage(container) {
     </section>
 
     <section class="section" id="trade-content">
-      <div class="shell state">Chargement des rosters et du marché…</div>
+      <div class="shell sk-stack" aria-busy="true" aria-label="Chargement des rosters et du marché">
+        <div class="sk-card"><span class="sk sk-kicker"></span><span class="sk sk-line"></span><span class="sk sk-line short"></span></div>
+        <div class="sk-grid-3">
+          <div class="sk-card"><span class="sk sk-kicker"></span><span class="sk sk-title"></span><span class="sk sk-line"></span><span class="sk sk-line short"></span></div>
+          <div class="sk-card"><span class="sk sk-kicker"></span><span class="sk sk-title"></span><span class="sk sk-line"></span><span class="sk sk-line short"></span></div>
+          <div class="sk-card"><span class="sk sk-kicker"></span><span class="sk sk-title"></span><span class="sk sk-line"></span><span class="sk sk-line short"></span></div>
+        </div>
+      </div>
     </section>
   `;
+
+  // Wire tabs immediately so clicking during initial hydration updates active state and target tab.
+  const tabFinderBtn = document.getElementById("tab-finder-btn");
+  const tabCalcBtn = document.getElementById("tab-calc-btn");
+  const tabWaiversBtn = document.getElementById("tab-waivers-btn");
+  const tabAdvisorBtn = document.getElementById("tab-advisor-btn");
+  const tabRulesBtn = document.getElementById("tab-rules-btn");
+  const tabUsageBtn = document.getElementById("tab-usage-btn");
+  const tabButtons = { finder: tabFinderBtn, calc: tabCalcBtn, waivers: tabWaiversBtn, advisor: tabAdvisorBtn, usage: tabUsageBtn, rules: tabRulesBtn };
+  const tabHashes = { finder: "#recommendations", calc: "#calculator", waivers: "#waivers", advisor: "#advisor", usage: "#usage", rules: "#rules" };
+  const tabFromHash = hash => hash === "#calculator" ? "calc" : hash === "#waivers" ? "waivers" : hash === "#advisor" ? "advisor" : hash === "#usage" ? "usage" : hash === "#rules" ? "rules" : "finder";
+  let currentTab = tabFromHash(window.location.hash);
+  let renderReadyTab = null;
+
+  function selectTab(tab, { updateUrl = true } = {}) {
+    currentTab = tab;
+    for (const [key, btn] of Object.entries(tabButtons)) {
+      btn.classList.toggle("active", tab === key);
+      btn.setAttribute("aria-selected", String(tab === key));
+    }
+    if (updateUrl) {
+      window.history.replaceState(null, "", `${window.location.pathname}${tabHashes[tab]}`);
+    }
+    if (renderReadyTab) renderReadyTab();
+  }
+
+  for (const [tab, btn] of Object.entries(tabButtons)) {
+    btn.addEventListener("click", () => selectTab(tab));
+  }
+  window.addEventListener("hashchange", () => selectTab(tabFromHash(window.location.hash), { updateUrl: false }));
+  selectTab(currentTab, { updateUrl: false });
 
   // 1. Charger le catalogue, les données Sleeper, les projections et scores hebdomadaires
   let catalog = { players: [] };
@@ -130,25 +169,24 @@ export async function renderTradesPage(container) {
         if (projRes.ok) weeklyProjections = await projRes.json();
       } catch {}
 
-      // Matchups hebdomadaires
-      for (let w = 1; w <= currentWeek; w++) {
-        try {
-          const mRes = await fetch(`${SLEEPER_API}/league/${SLEEPER_LEAGUE_ID}/matchups/${w}`);
-          if (mRes.ok) {
-            const matchups = await mRes.json();
-            const hasRealScores = matchups.some(m => (m.points || 0) > 0);
-            if (hasRealScores) {
-              for (const m of matchups) {
-                for (const [pid, pts] of Object.entries(m.players_points || {})) {
-                  if (typeof pts === "number") {
-                    if (!playerWeeklyScores.has(pid)) playerWeeklyScores.set(pid, []);
-                    playerWeeklyScores.get(pid).push(pts);
-                  }
-                }
+      // Matchups hebdomadaires (parallélisés pour éviter la latence séquentielle)
+      const weeks = Array.from({ length: currentWeek }, (_, index) => index + 1);
+      const weeklyMatchups = await Promise.all(
+        weeks.map(w => sleeperGet(`/league/${SLEEPER_LEAGUE_ID}/matchups/${w}`, { optional: true }))
+      );
+      for (const matchups of weeklyMatchups) {
+        if (!Array.isArray(matchups)) continue;
+        const hasRealScores = matchups.some(m => (m.points || 0) > 0);
+        if (hasRealScores) {
+          for (const m of matchups) {
+            for (const [pid, pts] of Object.entries(m.players_points || {})) {
+              if (typeof pts === "number") {
+                if (!playerWeeklyScores.has(pid)) playerWeeklyScores.set(pid, []);
+                playerWeeklyScores.get(pid).push(pts);
               }
             }
           }
-        } catch {}
+        }
       }
     }
   } catch (e) {
@@ -203,16 +241,13 @@ export async function renderTradesPage(container) {
   });
 
   const content = document.getElementById("trade-content");
-  let currentTab = window.location.hash === "#calculator" ? "calc" :
-    window.location.hash === "#waivers" ? "waivers" :
-    window.location.hash === "#advisor" ? "advisor" :
-    window.location.hash === "#usage" ? "usage" :
-    window.location.hash === "#rules" ? "rules" : "finder";
   const requestedTeam = new URLSearchParams(window.location.search).get("team");
+  const savedTeam = loadSavedTeam();
   const requestedRoster = requestedTeam
-    ? formattedRosters.find(r => r.ownerName.toLowerCase() === requestedTeam.toLowerCase() || String(r.roster_id) === requestedTeam)
+    ? formattedRosters.find(r => r.ownerName.toLowerCase() === requestedTeam.toLowerCase() || r.name.toLowerCase() === requestedTeam.toLowerCase() || String(r.roster_id) === requestedTeam)
     : null;
   let selectedRosterId = requestedRoster?.roster_id
+    || formattedRosters.find(r => matchesSavedTeam(r, savedTeam))?.roster_id
     || formattedRosters.find(r => r.ownerName.toLowerCase() === "t0z")?.roster_id
     || formattedRosters[0]?.roster_id
     || 1;
@@ -1306,37 +1341,6 @@ export async function renderTradesPage(container) {
     `;
   }
 
-  // Switch tabs
-  const tabFinderBtn = document.getElementById("tab-finder-btn");
-  const tabCalcBtn = document.getElementById("tab-calc-btn");
-  const tabWaiversBtn = document.getElementById("tab-waivers-btn");
-  const tabAdvisorBtn = document.getElementById("tab-advisor-btn");
-  const tabRulesBtn = document.getElementById("tab-rules-btn");
-  const tabUsageBtn = document.getElementById("tab-usage-btn");
-  const tabButtons = { finder: tabFinderBtn, calc: tabCalcBtn, waivers: tabWaiversBtn, advisor: tabAdvisorBtn, usage: tabUsageBtn, rules: tabRulesBtn };
-  const tabHashes = { finder: "#recommendations", calc: "#calculator", waivers: "#waivers", advisor: "#advisor", usage: "#usage", rules: "#rules" };
-
-  function selectTab(tab, { updateUrl = true } = {}) {
-    currentTab = tab;
-    for (const [key, btn] of Object.entries(tabButtons)) {
-      btn.classList.toggle("active", tab === key);
-      btn.setAttribute("aria-selected", String(tab === key));
-    }
-    if (updateUrl) {
-      window.history.replaceState(null, "", `${window.location.pathname}${tabHashes[tab]}`);
-    }
-    renderCurrentTab();
-  }
-
-  for (const [tab, btn] of Object.entries(tabButtons)) {
-    btn.addEventListener("click", () => selectTab(tab));
-  }
-
-  window.addEventListener("hashchange", () => {
-    const h = window.location.hash;
-    const tab = h === "#calculator" ? "calc" : h === "#waivers" ? "waivers" : h === "#advisor" ? "advisor" : h === "#usage" ? "usage" : h === "#rules" ? "rules" : "finder";
-    selectTab(tab, { updateUrl: false });
-  });
-
+  renderReadyTab = renderCurrentTab;
   selectTab(currentTab, { updateUrl: false });
 }

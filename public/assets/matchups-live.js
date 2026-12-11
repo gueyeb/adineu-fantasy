@@ -1,5 +1,6 @@
 import { renderTeamScheduleView } from './team-schedule-view.js?v=1942740871';
-import { renderLiveStandings, renderLiveTrackerCards, renderNflLiveGames } from "./live-tracker-view.js?v=5b18668d29";
+import { matchesSavedTeam } from "./team-preference.js?v=b80fa08465";
+import { renderLiveStandings, renderLiveTrackerCards, renderNflLiveGames } from "./live-tracker-view.js?v=7ff47aa0d6";
 import { renderFinalStandings, renderPlayoffBracket, renderSeasonBanner, renderSeasonRecap } from "./playoff-view.js?v=813342fbbb";
 import { tierChip, tierSeparator } from "./tier-view.js?v=d3a45b4046";
 import { sleeperManager } from "./rivalry-week.js?v=adb53f3728";
@@ -208,8 +209,9 @@ export function renderMatchupCards(matchups, status, { readAt = null, startedByR
     const pendingCopy = estimate.note ?? (lineupIncomplete
       ? "Probabilité suspendue : au moins une lineup est incomplète."
       : "Probabilité publiée dès que les projections Sleeper couvrent les deux lineups.");
-    return `<article class="live-matchup-card">
-      <header><span>Match ${String(index + 1).padStart(2, "0")}</span><strong>${escapeHtml(status)}</strong></header>
+    const isMyDuel = matchesSavedTeam(teamA) || matchesSavedTeam(teamB);
+    return `<article class="live-matchup-card${isMyDuel ? " is-my-matchup" : ""}">
+      <header><span>Match ${String(index + 1).padStart(2, "0")}${isMyDuel ? ' <em class="my-duel-tag">Mon duel</em>' : ""}</span><strong>${escapeHtml(status)}</strong></header>
       <div class="live-matchup-score">
         ${renderTeam(teamA, chanceA, "a")}
         <i>VS</i>
@@ -362,7 +364,12 @@ export async function renderMatchupsHub(container, {
       <p id="live-update-status" class="note" role="status"></p>
       <section class="live-standing-panel" id="live-standing-panel" aria-live="polite"></section>
       <h3 id="live-cards-title">Les six affiches.</h3>
-      <div class="live-matchup-grid" id="live-matchup-grid" aria-live="polite"><div class="state">Chargement des scores Sleeper…</div></div>
+      <div class="live-matchup-grid" id="live-matchup-grid" aria-live="polite" aria-busy="true">
+        <div class="sk-card"><span class="sk sk-kicker"></span><span class="sk sk-title"></span><span class="sk sk-line"></span><span class="sk sk-line short"></span></div>
+        <div class="sk-card"><span class="sk sk-kicker"></span><span class="sk sk-title"></span><span class="sk sk-line"></span><span class="sk sk-line short"></span></div>
+        <div class="sk-card"><span class="sk sk-kicker"></span><span class="sk sk-title"></span><span class="sk sk-line"></span><span class="sk sk-line short"></span></div>
+        <div class="sk-card"><span class="sk sk-kicker"></span><span class="sk sk-title"></span><span class="sk sk-line"></span><span class="sk sk-line short"></span></div>
+      </div>
       <div id="live-nfl-games"></div>
       <section class="live-season-panel" id="live-season-panel" aria-live="polite"></section>
       <p class="note"><strong>Lecture :</strong> scores et lineups Sleeper ; horloges NFL ESPN. Classement provisoire et estimation Adineu séparés du classement officiel. Actualisation toutes les 30 secondes tant que cette vue est visible.</p>
@@ -381,7 +388,7 @@ export async function renderMatchupsHub(container, {
       <div class="section-head"><div><p class="eyebrow">Bilan hebdomadaire</p><h2>Ce qui s’est vraiment passé.</h2></div>
         <div class="schedule-toolbar"><label for="recap-week">Semaine <select id="recap-week"></select></label><span id="recap-status">Chargement…</span></div>
       </div>
-      <div id="recap-content" aria-live="polite"><div class="state">Chargement du récap…</div></div>
+      <div id="recap-content" aria-live="polite"><div class="sk-grid-3"><div class="sk-card"><span class="sk sk-kicker"></span><span class="sk sk-title"></span><span class="sk sk-line short"></span></div><div class="sk-card"><span class="sk sk-kicker"></span><span class="sk sk-title"></span><span class="sk sk-line short"></span></div><div class="sk-card"><span class="sk sk-kicker"></span><span class="sk sk-title"></span><span class="sk sk-line short"></span></div></div></div>
     </div></section>
   </div>
   <div id="matchups-panel-leaders" class="matchups-panel" role="tabpanel" hidden>
@@ -389,7 +396,7 @@ export async function renderMatchupsHub(container, {
       <div class="section-head"><div><p class="eyebrow">Top 10 par poste</p><h2>Qui a marqué, et qui l’a.</h2></div>
         <div class="schedule-toolbar"><label for="leaders-week">Semaine <select id="leaders-week"></select></label><span id="leaders-status">Chargement…</span></div>
       </div>
-      <div id="leaders-content" aria-live="polite"><div class="state">Chargement des leaders…</div></div>
+      <div id="leaders-content" aria-live="polite"><div class="sk-grid-2"><div class="sk-card"><span class="sk sk-kicker"></span><span class="sk sk-line"></span><span class="sk sk-line"></span><span class="sk sk-line short"></span></div><div class="sk-card"><span class="sk sk-kicker"></span><span class="sk sk-line"></span><span class="sk sk-line"></span><span class="sk sk-line short"></span></div></div></div>
       <p class="note"><strong>Lecture :</strong> points au barème de la ligue. La projection est celle de Sleeper avant le match, rescorée au même barème. Le détenteur est celui d’aujourd’hui ; l’Usage Score couvre les trois dernières semaines terminées. Un gros écart avec un usage faible tient souvent à un touchdown.</p>
     </div></section>
   </div>
@@ -405,6 +412,18 @@ export async function renderMatchupsHub(container, {
     </div></section>
   </div>
   <div id="matchups-panel-archives" class="matchups-panel" role="tabpanel" hidden><div class="shell state">Les archives seront chargées à l’ouverture.</div></div>`;
+
+  const viewbar = container.querySelector(".matchups-viewbar");
+  const viewbarScroller = viewbar?.querySelector(".shell");
+  if (viewbar && viewbarScroller) {
+    const syncViewbarFade = () => {
+      const hasRight = viewbarScroller.scrollWidth - viewbarScroller.clientWidth - viewbarScroller.scrollLeft > 4;
+      viewbar.classList.toggle("has-scroll-right", hasRight);
+    };
+    viewbarScroller.addEventListener("scroll", syncViewbarFade, { passive: true });
+    window.addEventListener("resize", syncViewbarFade, { passive: true });
+    requestAnimationFrame(syncViewbarFade);
+  }
 
   const urls = {
     history: "/data/yahoo-matchups.json?v=2"
@@ -445,6 +464,9 @@ export async function renderMatchupsHub(container, {
     const season = document.getElementById("live-season-panel");
     const consolationOpen = panel.querySelector(".bracket-consolation")?.open;
     const focusedRecap = season.contains(document.activeElement) && document.activeElement.matches("[data-recap-team]");
+    if (!recapRosterId && Array.isArray(liveReport?.recap)) {
+      recapRosterId = liveReport.recap.find(team => matchesSavedTeam(team))?.rosterId ?? null;
+    }
     panel.innerHTML = renderSeasonBanner(liveReport) + renderPlayoffBracket(liveReport);
     if (consolationOpen) panel.querySelector(".bracket-consolation")?.setAttribute("open", "");
     season.innerHTML = renderSeasonRecap(liveReport, recapRosterId) + renderFinalStandings(liveReport);

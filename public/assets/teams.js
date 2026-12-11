@@ -1,4 +1,5 @@
 import { describeIdentity, rosterOptionLabel, teamLabel } from "./manager-identity.js?v=7f451cdf4d";
+import { loadSavedTeam, saveSavedTeam, matchesSavedTeam } from "./team-preference.js?v=b80fa08465";
 import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from "./public-data-source.js?v=05dafa2db3";
 import { buildTeamSeasonContext, teamSeasonKey, allPlayUnavailableMessage, canonicalManagerForRoster } from "./team-season-context.js?v=d7ee4f31f4";
 /**
@@ -268,8 +269,27 @@ function matchesTeamParam(entry, requested) {
     || String(entry.roster.roster_id) === requested;
 }
 
+function teamProfileSkeleton() {
+  return `<div class="sk-stack" aria-busy="true" aria-label="Chargement du dossier équipe">
+    <div class="sk-head">
+      <div><span class="sk sk-kicker"></span><span class="sk sk-title"></span><span class="sk sk-sub"></span></div>
+      <div class="sk-kpi-pair"><span class="sk sk-big"></span><span class="sk sk-sub"></span></div>
+    </div>
+    <div class="sk-grid-3">
+      <div class="sk-card"><span class="sk sk-kicker"></span><span class="sk sk-line"></span><span class="sk sk-line"></span><span class="sk sk-line"></span><span class="sk sk-line short"></span></div>
+      <div class="sk-card"><span class="sk sk-kicker"></span><span class="sk sk-line"></span><span class="sk sk-line"></span><span class="sk sk-line short"></span></div>
+      <div class="sk-card"><span class="sk sk-kicker"></span><span class="sk sk-line"></span><span class="sk sk-line short"></span></div>
+    </div>
+  </div>`;
+}
+
 export async function renderTeamsHub(container) {
-  container.innerHTML = `<section class="section"><div class="shell state">Ouverture du dossier équipe…</div></section>`;
+  container.innerHTML = `<section class="hero"><div class="shell">
+      <p class="eyebrow">Adineu NFL · Dossier équipe</p>
+      <h1>Chaque manager. <em>Une page.</em></h1>
+      <p class="lede">Roster live, bilan, profondeur par poste sur base catalogue et alertes de lineup — des repères à croiser avec le Coach et le Trade Hub avant de décider.</p>
+    </div></section>
+    <section class="section"><div class="shell">${teamProfileSkeleton()}</div></section>`;
 
   let rosters = [];
   let users = [];
@@ -332,7 +352,9 @@ export async function renderTeamsHub(container) {
   }
 
   const requested = new URLSearchParams(window.location.search).get("team");
+  const savedTeam = loadSavedTeam();
   const defaultOwnerName = identities.find(entry => matchesTeamParam(entry, requested))?.ownerName
+    || identities.find(entry => matchesSavedTeam(entry, savedTeam))?.ownerName
     || identities.find(entry => entry.ownerName.toLowerCase() === "t0z")?.ownerName
     || identities[0].ownerName;
 
@@ -348,15 +370,15 @@ export async function renderTeamsHub(container) {
           <select id="team-select">${identities.map(entry => `<option value="${escapeHtml(entry.ownerName)}"${entry.ownerName === defaultOwnerName ? " selected" : ""}>${escapeHtml(rosterOptionLabel({ account: entry.ownerName, teamName: entry.teamName }))}</option>`).join("")}</select>
         </label>
       </div>
-      <div id="team-profile" aria-live="polite"><div class="state">Chargement…</div></div>
+      <div id="team-profile" aria-live="polite">${teamProfileSkeleton()}</div>
     </div></section>
   `;
 
   const select = document.getElementById("team-select");
   const profile = document.getElementById("team-profile");
 
-  async function showTeam(team) {
-    profile.innerHTML = `<div class="state">Chargement du dossier…</div>`;
+  async function showTeam(team, { persist = false } = {}) {
+    profile.innerHTML = teamProfileSkeleton();
 
     let entry;
     try {
@@ -454,8 +476,9 @@ export async function renderTeamsHub(container) {
     `;
 
     window.history.replaceState(null, "", `${window.location.pathname}?team=${teamParam}`);
+    if (persist) saveSavedTeam({ account: entry.ownerName, teamName: entry.teamName });
   }
 
-  select.addEventListener("change", () => showTeam(select.value));
+  select.addEventListener("change", () => showTeam(select.value, { persist: true }));
   await showTeam(defaultOwnerName);
 }

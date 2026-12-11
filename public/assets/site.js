@@ -1,5 +1,6 @@
 import { renderSosExplorer } from "./sos-explorer.js?v=a82891ac6f";
-import { renderPublicWeek } from "./public-week.js?v=87ded3576f";
+import { renderDashboard } from "./public-week.js?v=e3a4bcfd7b";
+import { matchesSavedTeam } from "./team-preference.js?v=b80fa08465";
 import { buildSharedPlayoffContext } from "./playoff-context.js?v=f8c3def9a3";
 import { calculatePowerRankings, MINIMUM_COMPLETED_WEEKS, POWER_WEIGHTS } from "./power-rankings.js?v=b3edd84ff5";
 import {
@@ -12,12 +13,12 @@ import {
   sleeperManager
 } from "./rivalry-week.js?v=adb53f3728";
 import { accountNote, describeIdentity, managerLabel, teamLabel } from "./manager-identity.js?v=7f451cdf4d";
-import { renderTradesPage } from "./trade-ui.js?v=25b280f14a";
-import { renderMatchupsHub } from "./matchups-live.js?v=5cc6e3230d";
+import { renderTradesPage } from "./trade-ui.js?v=4c72db6c3a";
+import { renderMatchupsHub } from "./matchups-live.js?v=a109cfde0d";
 import { calculatePlayoffRace } from "./playoff-race.js?v=4133a5df17";
 import { calculateLuck, calculateRankHistory } from "./standings-luck.js?v=0664490db9";
 import { resolveOperationalWeek } from "./nfl-week.js?v=8f9fa3f5b2";
-import { renderTeamsHub } from "./teams.js?v=ff678915cd";
+import { renderTeamsHub } from "./teams.js?v=58802f445e";
 import { buildYahooRecordBook } from "./record-book.js?v=0ebb2a4e56";
 import { listRosterIdentities } from "./roster-view.js?v=120de9d74d";
 import { GENERAL_SETTINGS_2026 } from "./league-settings.js?v=886f353394";
@@ -37,36 +38,35 @@ import { buildSleeperTrades, buildTradeRanking, buildTradeRecords } from "./trad
 import { SLEEPER_API, SLEEPER_LEAGUE_ID, sleeperGet } from "./sleeper-client.js?v=7e417ce899";
 import { renderFreshness } from "./freshness.js?v=1e03edf4b4";
 
-const routes = [
-  ["home", "/", "Accueil"],
+const primaryRoutes = [
+  ["home", "/", "Dashboard"],
+  ["matchups", "/matchups/", "Matchups"],
   ["standings", "/standings/", "Classements"],
   ["teams", "/teams/", "Équipes"],
   ["power-rankings", "/power-rankings/", "Power"],
-  ["rivalry-week", "/rivalry-week/", "Rivalités"],
-  ["matchups", "/matchups/", "Matchups"],
-  ["history", "/history/", "Historique"],
-  ["hall-of-fame", "/hall-of-fame/", "Hall of Fame"],
-  ["franchises", "/franchises/", "Franchises"]
+  ["rivalry-week", "/rivalry-week/", "Rivalités"]
 ];
 
 const page = document.body.dataset.page || "home";
+const isToolsPage = page === "trades" || page === "sos";
+const isArchivesPage = page === "history" || page === "hall-of-fame" || page === "franchises";
 
 document.getElementById("site-header").innerHTML = `
   <header class="site-header">
     <div class="nav-wrap">
-      <a class="brand" href="/">
-        <span class="brand-mark">A</span>
+      <a class="brand" href="/" aria-label="Adineu NFL — Tableau de bord">
+        <span class="brand-mark" aria-hidden="true">A</span>
         <span class="brand-copy">Adineu NFL<small>Fantasy League · depuis 2019</small></span>
       </a>
       <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="main-nav">Menu</button>
       <nav class="nav-links" id="main-nav" aria-label="Navigation principale">
-        ${routes.slice(0, 5).map(([key, href, label]) => `<a href="${href}"${key === page ? ' aria-current="page"' : ""}>${label}</a>`).join("")}
-        <div class="nav-menu${page === "trades" ? " active" : ""}">
-          <button class="nav-menu-trigger" type="button" aria-expanded="false" aria-controls="tools-menu">
+        ${primaryRoutes.map(([key, href, label]) => `<a href="${href}"${key === page ? ' aria-current="page"' : ""}>${label}</a>`).join("")}
+        <div class="nav-menu${isToolsPage ? " active" : ""}">
+          <button class="nav-menu-trigger" type="button" aria-expanded="false" aria-controls="tools-menu"${isToolsPage ? ' aria-current="true"' : ""}>
             Tools <span aria-hidden="true">⌄</span>
           </button>
           <div class="nav-submenu" id="tools-menu">
-            <a href="/sos/"><strong>Fantasy SOS Explorer</strong><small>Calendriers WR / RB · passé, futur et suivi</small></a>
+            <a href="/sos/"${page === "sos" ? ' aria-current="page"' : ""}><strong>Fantasy SOS Explorer</strong><small>Calendriers WR / RB · passé, futur et suivi</small></a>
             <a href="/trades/#recommendations"${page === "trades" ? ' aria-current="page"' : ""}>
               <strong>Trade Finder</strong>
               <small>Opportunités pour chaque équipe</small>
@@ -79,12 +79,33 @@ document.getElementById("site-header").innerHTML = `
               <strong>Waiver Wire</strong>
               <small>Free agents disponibles par poste</small>
             </a>
+            <a href="/trades/#advisor">
+              <strong>Start/Sit Advisor</strong>
+              <small>Alertes lineup, blessures et remplaçants</small>
+            </a>
           </div>
         </div>
-        ${routes.slice(5).map(([key, href, label]) => `<a href="${href}"${key === page ? ' aria-current="page"' : ""}>${label}</a>`).join("")}
+        <div class="nav-menu nav-menu-end${isArchivesPage ? " active" : ""}">
+          <button class="nav-menu-trigger" type="button" aria-expanded="false" aria-controls="archives-menu"${isArchivesPage ? ' aria-current="true"' : ""}>
+            Archives <span aria-hidden="true">⌄</span>
+          </button>
+          <div class="nav-submenu" id="archives-menu">
+            <a href="/history/"${page === "history" ? ' aria-current="page"' : ""}><strong>Historique 2019–2025</strong><small>Saison par saison, podiums et bilan trades</small></a>
+            <a href="/hall-of-fame/"${page === "hall-of-fame" ? ' aria-current="page"' : ""}><strong>Hall of Fame</strong><small>Sept champions et records all-time</small></a>
+            <a href="/franchises/"${page === "franchises" ? ' aria-current="page"' : ""}><strong>Franchises</strong><small>Dossiers historiques des 15 managers</small></a>
+          </div>
+        </div>
       </nav>
     </div>
   </header>`;
+
+const dockItems = [
+  ["home", "/", "Accueil", '<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>'],
+  ["matchups", "/matchups/", "Matchups", '<path d="M13 2 4 14h6l-1 8 9-12h-6z"/>'],
+  ["standings", "/standings/", "Tables", '<path d="M4 18h4V10H4zm6 0h4V5h-4zm6 0h4v-7h-4z"/>'],
+  ["teams", "/teams/", "Équipes", '<path d="M12 12a4 4 0 1 0-4-4 4 4 0 0 0 4 4zm-7 8a7 7 0 0 1 14 0z"/>'],
+  ["tools", "/trades/", "Tools", '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L4 17l3 3 5.3-5.3a4 4 0 0 0 5.4-5.4l-2.3 2.3-2.8-2.8z"/>']
+];
 
 document.getElementById("site-footer").innerHTML = `
   <footer class="site-footer">
@@ -96,29 +117,56 @@ document.getElementById("site-footer").innerHTML = `
         <span class="context-copy-icon" aria-hidden="true">📋</span><span class="context-copy-label">Contexte IA</span>
       </button>
     </div>
-  </footer>`;
+  </footer>
+  <nav class="mobile-dock" aria-label="Navigation rapide mobile">
+    ${dockItems.map(([key, href, label, iconPath]) => {
+      const active = key === "tools" ? isToolsPage : key === page;
+      return `<a href="${href}" class="mobile-dock-item${active ? " active" : ""}"${active ? ' aria-current="page"' : ""}>
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${iconPath}</svg>
+        <span>${label}</span>
+      </a>`;
+    }).join("")}
+  </nav>`;
 
 const navToggle = document.querySelector(".nav-toggle");
-const toolsMenu = document.querySelector(".nav-menu");
-const toolsMenuTrigger = document.querySelector(".nav-menu-trigger");
+const mainNav = document.getElementById("main-nav");
+const navMenus = [...document.querySelectorAll(".nav-menu")];
 
-function setToolsMenuOpen(open) {
-  toolsMenu.classList.toggle("open", open);
-  toolsMenuTrigger.setAttribute("aria-expanded", String(open));
+function setMenuOpen(menu, open) {
+  menu.classList.toggle("open", open);
+  menu.querySelector(".nav-menu-trigger")?.setAttribute("aria-expanded", String(open));
+}
+
+function closeAllMenus(except = null) {
+  for (const menu of navMenus) {
+    if (menu !== except) setMenuOpen(menu, false);
+  }
+}
+
+function setMobileNavOpen(open) {
+  mainNav.classList.toggle("open", open);
+  navToggle.setAttribute("aria-expanded", String(open));
+  if (!open) closeAllMenus();
 }
 
 navToggle.addEventListener("click", () => {
-  const nav = document.getElementById("main-nav");
-  const open = nav.classList.toggle("open");
-  navToggle.setAttribute("aria-expanded", String(open));
+  setMobileNavOpen(!mainNav.classList.contains("open"));
 });
 
-toolsMenuTrigger.addEventListener("click", () => {
-  setToolsMenuOpen(!toolsMenu.classList.contains("open"));
-});
+for (const menu of navMenus) {
+  const trigger = menu.querySelector(".nav-menu-trigger");
+  trigger?.addEventListener("click", () => {
+    const next = !menu.classList.contains("open");
+    closeAllMenus(menu);
+    setMenuOpen(menu, next);
+  });
+}
 
 document.addEventListener("click", event => {
-  if (!toolsMenu.contains(event.target)) setToolsMenuOpen(false);
+  if (!navMenus.some(menu => menu.contains(event.target))) closeAllMenus();
+  if (mainNav.classList.contains("open") && !mainNav.contains(event.target) && !navToggle.contains(event.target)) {
+    setMobileNavOpen(false);
+  }
 });
 
 const copyContextBtn = document.getElementById("copy-context-btn");
@@ -168,9 +216,14 @@ copyContextBtn?.addEventListener("click", async () => {
 });
 
 document.addEventListener("keydown", event => {
-  if (event.key === "Escape" && toolsMenu.classList.contains("open")) {
-    setToolsMenuOpen(false);
-    toolsMenuTrigger.focus();
+  if (event.key !== "Escape") return;
+  const openMenu = navMenus.find(menu => menu.classList.contains("open"));
+  if (openMenu) {
+    setMenuOpen(openMenu, false);
+    openMenu.querySelector(".nav-menu-trigger")?.focus();
+  } else if (mainNav.classList.contains("open")) {
+    setMobileNavOpen(false);
+    navToggle.focus();
   }
 });
 
@@ -321,6 +374,74 @@ function storedTeamCell(account, team) {
   return escapeHtml(teamLabel(describeIdentity({ account, teamName: team })));
 }
 
+const MOBILE_TABLE_VIEW_KEY = "adineu:mobile-table-view";
+
+function getMobileTableView() {
+  try {
+    const saved = localStorage.getItem(MOBILE_TABLE_VIEW_KEY);
+    return saved === "table" ? "table" : "cards";
+  } catch {
+    return "cards";
+  }
+}
+
+function setMobileTableView(mode) {
+  try { localStorage.setItem(MOBILE_TABLE_VIEW_KEY, mode); } catch {}
+}
+
+/** Populates td[data-label] from thead and adds an idempotent Cartes / Tableau mobile toggle. */
+function enhanceResponsiveTables(root = document) {
+  const mode = getMobileTableView();
+  const wraps = [...root.querySelectorAll(".table-wrap[data-card-table]")];
+  for (const wrap of wraps) {
+    const table = wrap.querySelector("table");
+    if (!table) continue;
+    const headers = [...table.querySelectorAll("thead th")].map(th => th.textContent.trim());
+    for (const row of table.querySelectorAll("tbody tr")) {
+      [...row.children].forEach((cell, idx) => {
+        if (headers[idx]) cell.dataset.label = headers[idx];
+      });
+    }
+    wrap.dataset.mobileView = mode;
+    let toggle = wrap.previousElementSibling;
+    if (!toggle?.classList.contains("mobile-table-toggle")) {
+      toggle = document.createElement("div");
+      toggle.className = "mobile-table-toggle";
+      toggle.setAttribute("role", "group");
+      toggle.setAttribute("aria-label", "Affichage mobile du tableau");
+      toggle.innerHTML = `<span>Vue mobile</span><div class="dash-seg"><button type="button" data-table-mode="cards">Cartes</button><button type="button" data-table-mode="table">Tableau</button></div>`;
+      wrap.before(toggle);
+    }
+    const syncButtons = currentMode => {
+      toggle.querySelectorAll("[data-table-mode]").forEach(btn => {
+        btn.setAttribute("aria-pressed", String(btn.dataset.tableMode === currentMode));
+      });
+    };
+    syncButtons(mode);
+    if (!toggle.dataset.bound) {
+      toggle.dataset.bound = "1";
+      toggle.addEventListener("click", event => {
+        const btn = event.target.closest("[data-table-mode]");
+        if (!btn) return;
+        const nextMode = btn.dataset.tableMode;
+        setMobileTableView(nextMode);
+        document.querySelectorAll(".table-wrap[data-card-table]").forEach(el => {
+          el.dataset.mobileView = nextMode;
+        });
+        document.querySelectorAll(".mobile-table-toggle [data-table-mode]").forEach(button => {
+          button.setAttribute("aria-pressed", String(button.dataset.tableMode === nextMode));
+        });
+      });
+    }
+  }
+}
+
+function tableSkeleton(rows = 6) {
+  return `<div class="sk-table" aria-busy="true" aria-label="Chargement du tableau">
+    ${Array.from({ length: rows }, () => `<div class="sk-table-row"><span class="sk sk-rank"></span><span class="sk sk-team"></span><span class="sk sk-num"></span><span class="sk sk-num"></span></div>`).join("")}
+  </div>`;
+}
+
 function standingsTable(rows, isLive = false, extras = null) {
   if (!rows.length) {
     return `<div class="state"><strong>Pas encore de classement</strong>Les données apparaîtront dès le début de la saison.</div>`;
@@ -328,15 +449,18 @@ function standingsTable(rows, isLive = false, extras = null) {
 
   const showManagers = isLive || rows.some(row => row.manager);
 
-  return `<div class="table-wrap">
-    <table>
+  return `<div class="table-wrap" data-card-table>
+    <table class="standings-table">
       <thead><tr>
         <th>Rang</th><th>Équipe</th>${showManagers ? "<th>Manager</th>" : ""}
         <th class="num">V</th><th class="num">D</th><th class="num">N</th>
         <th class="num">PF</th><th class="num">PA</th>${extras ? `<th class="num" title="Victoires réelles − victoires attendues (all-play)">Luck</th><th class="num" title="Estimation Adineu (simulation)">Playoffs</th><th class="num" title="Moyenne des bilans finaux simulés jusqu’à S14, bilan actuel inclus">Bilan projeté</th>` : ""}
       </tr></thead>
-      <tbody>${rows.map((row, index) => `
-        <tr class="${index === 0 && !isLive ? "champion-row" : ""}">
+      <tbody>${rows.map((row, index) => {
+        const isMine = isLive && matchesSavedTeam({ teamName: row.team_name, account: row.owner_name });
+        const rowClass = [index === 0 && !isLive ? "champion-row" : "", isMine ? "is-mine" : ""].filter(Boolean).join(" ");
+        return `
+        <tr class="${rowClass}">
           <td class="rank">${escapeHtml(row.live_rank ?? row.rank)}</td>
           <td class="team-name">${isLive ? storedTeamCell(row.owner_name, row.team_name) : escapeHtml(row.team_name ?? row.team)}</td>
           ${showManagers ? `<td>${isLive ? (row.owner_name ? storedManagerCell(row.owner_name, row.team_name) : "—") : escapeHtml(row.manager || "À confirmer")}</td>` : ""}
@@ -346,7 +470,8 @@ function standingsTable(rows, isLive = false, extras = null) {
           <td class="num">${formatPoints(row.points_for ?? row.pf)}</td>
           <td class="num">${formatPoints(row.points_against ?? row.pa)}</td>
           ${extras ? standingsExtraCells(extras, row.owner_name) : ""}
-        </tr>`).join("")}</tbody>
+        </tr>`;
+      }).join("")}</tbody>
     </table>
   </div>`;
 }
@@ -410,43 +535,55 @@ async function renderHome(data) {
     .reduce((best, item) => item.pf > best.pf ? item : best);
 
   document.getElementById("app").innerHTML = `
-    <section class="hero"><div class="shell hero-grid">
-      <div>
-        <p class="eyebrow">Adineu NFL Fantasy League</p>
-        <h1>La ligue a une <em>mémoire.</em></h1>
-        <p class="lede">Résultats, champions et grosses performances depuis 2019. Yahoo appartient aux archives ; Sleeper prend le relais en 2026.</p>
+    <section class="dash-section" aria-label="Tableau de bord Adineu">
+      <div class="shell" id="dashboard-root" aria-live="polite">
+        <div class="dash-shell dash-skeleton">
+          <header class="dash-header">
+            <div class="dash-title-block">
+              <div class="dash-meta-row">
+                <span class="eyebrow">Adineu NFL · Saison 2026</span>
+                <span class="dash-live-pill">Synchronisation Sleeper…</span>
+              </div>
+              <h1>Tableau de <em>bord.</em></h1>
+              <p class="dash-subtitle">12 équipes · PPR · 8 places en playoffs · Champion en titre : ${escapeHtml(latest.champion.team)} (${escapeHtml(latest.champion.manager)})</p>
+            </div>
+          </header>
+          <div class="dash-kpi-grid" aria-busy="true" aria-label="Chargement du tableau de bord">
+            <div class="sk-card"><span class="sk sk-kicker"></span><span class="sk sk-title"></span><span class="sk sk-line short"></span></div>
+            <div class="sk-card"><span class="sk sk-kicker"></span><span class="sk sk-title"></span><span class="sk sk-line short"></span></div>
+            <div class="sk-card"><span class="sk sk-kicker"></span><span class="sk sk-title"></span><span class="sk sk-line short"></span></div>
+            <div class="sk-card"><span class="sk sk-kicker"></span><span class="sk sk-title"></span><span class="sk sk-line short"></span></div>
+          </div>
+          <div class="dash-workspace" aria-hidden="true">
+            <div class="sk-card"><span class="sk sk-kicker"></span><span class="sk sk-title"></span><span class="sk sk-line"></span><span class="sk sk-line"></span><span class="sk sk-line short"></span></div>
+            <div class="sk-card"><span class="sk sk-kicker"></span><span class="sk sk-title"></span><span class="sk sk-line"></span><span class="sk sk-line"></span><span class="sk sk-line short"></span></div>
+          </div>
+        </div>
       </div>
-      <aside class="scoreboard" aria-label="Champion en titre">
-        <div class="scoreboard-label"><span>Champion en titre</span><span>${latest.year}</span></div>
-        <div class="scoreboard-main"><strong>${escapeHtml(latest.champion.team)}</strong><span>${escapeHtml(latest.champion.manager)} · 122,72 en finale</span></div>
-      </aside>
+    </section>
+
+    <section class="section dash-hub-section"><div class="shell">
+      <div class="section-head"><div><p class="eyebrow">Le clubhouse</p><h2>Tout le terrain.</h2></div><p>Outils d'analyse 2026, rivalités et archives vérifiées depuis 2019.</p></div>
+      <div class="dash-hub-grid">
+        <a class="dash-hub-card dash-hub-rivalry" href="/rivalry-week/"><span class="feature-kicker">Semaine 8 · 2026</span><h3>Rivalry Week</h3><p>Six rivalités historiques, bilans Yahoo et suivi officiel Sleeper.</p></a>
+        <a class="dash-hub-card" href="/power-rankings/"><span class="feature-kicker">Saison 2026</span><h3>Power Rankings</h3><p>Indice de force, course arithmétique aux playoffs et probabilités.</p></a>
+        <a class="dash-hub-card" href="/trades/"><span class="feature-kicker">Marché & Lineup</span><h3>Trade Hub & Waivers</h3><p>Trade Finder, calculateur, Start/Sit Advisor et Waiver Wire.</p></a>
+        <a class="dash-hub-card" href="/sos/"><span class="feature-kicker">Calendriers NFL</span><h3>Fantasy SOS Explorer</h3><p>Force de calendrier WR / RB sur le passé, le ROS et les playoffs.</p></a>
+        <a class="dash-hub-card" href="/hall-of-fame/"><span class="feature-kicker">Palmarès officiel</span><h3>Hall of Fame</h3><p>Sept champions, règnes multiples et livre des records all-time.</p></a>
+        <a class="dash-hub-card" href="/franchises/"><span class="feature-kicker">15 managers</span><h3>Franchises & Archives</h3><p>Dossiers complets 2019–2025, confrontations H2H et saison par saison.</p></a>
+      </div>
     </div></section>
 
-    <section class="section public-week-section"><div class="shell">
-      <div class="section-head"><div><p class="eyebrow">Le rendez-vous de la ligue</p><h2>Cette semaine dans ADINEU.</h2></div><a class="source-link" href="/matchups/#recap">Récap complet →</a></div>
-      <div id="public-week" aria-live="polite"><p class="state">Chargement de la dernière semaine terminée…</p></div>
-    </div></section>
-
-    <section class="section"><div class="shell">
+    <section class="section dash-memory-section"><div class="shell">
+      <div class="section-head"><div><p class="eyebrow">La mémoire · 2019–2025</p><h2>Sept saisons archivées.</h2></div><a class="source-link" href="/history/">Explorer l'historique complet →</a></div>
       <div class="stat-grid">
         <div class="stat"><strong>${seasons.length}</strong><span>Saisons archivées</span></div>
         <div class="stat"><strong>${teamSeasons}</strong><span>Participations d'équipe</span></div>
         <div class="stat"><strong>${formatPoints(pointsRecord.pf, 0)}</strong><span>Record PF · ${escapeHtml(pointsRecord.team)}</span></div>
         <div class="stat"><strong>${formatPoints(high.points)}</strong><span>Top score hebdo 2025</span></div>
       </div>
-    </div></section>
-
-    <section class="section"><div class="shell">
-      <div class="section-head"><div><p class="eyebrow">Le clubhouse</p><h2>Tout le terrain.</h2></div><p>Le présent, les archives et les débats qui ne meurent jamais.</p></div>
-      <div class="feature-grid">
-        <a class="feature feature-rivalry" href="/rivalry-week/"><span class="feature-kicker">Proposition · Semaine 8 · 2026</span><h3>Six rivalités. À vous de trancher.</h3><p>Les affiches proposées, leurs bilans Yahoo et le vrai calendrier Sleeper dès sa publication.</p><span class="feature-number">08</span></a>
-        <a class="feature" href="/power-rankings/"><span class="feature-kicker">Saison 2026 en direct</span><h3>Power Rankings & Playoffs</h3><p>Le vrai classement de force, la course aux playoffs et l'estimation de qualification de chaque équipe.</p><span class="feature-number">26</span></a>
-        <a class="feature" href="/trades/"><span class="feature-kicker">Trade Hub</span><h3>Trouve ton prochain deal</h3><p>Opportunités bilatérales, contre-offres et coût d'opportunité waiver, équipe par équipe.</p><span class="feature-number">$</span></a>
-        <a class="feature" href="/hall-of-fame/"><span class="feature-kicker">Palmarès officiel</span><h3>Les immortels d'Adineu</h3><p>Sept champions, les règnes multiples et les records qui tiennent encore.</p><span class="feature-number">7</span></a>
-        <a class="feature" href="/history/"><span class="feature-kicker">2019 → 2025</span><h3>Saison par saison</h3><p>Les participants réels, les classements complets et les podiums.</p><span class="feature-number">19</span></a>
-      </div>
     </div></section>`;
-  void renderPublicWeek(document.getElementById("public-week"));
+  void renderDashboard(document.getElementById("dashboard-root"), data);
 }
 
 async function renderStandings(data) {
@@ -457,7 +594,7 @@ async function renderStandings(data) {
         <label for="season-select">Saison <select id="season-select">${options.map(year => `<option value="${year}">${year}</option>`).join("")}</select></label>
         <a class="source-link" id="source-link" href="https://sleeper.com/" target="_blank" rel="noreferrer">Source : Sleeper ↗</a>
       </div>
-      <div id="standings-content"><div class="state">Chargement du classement…</div></div>
+      <div id="standings-content">${tableSkeleton(8)}</div>
     </div></section>`;
 
   const select = document.getElementById("season-select");
@@ -465,7 +602,7 @@ async function renderStandings(data) {
   const source = document.getElementById("source-link");
 
   async function showSeason(year) {
-    content.innerHTML = `<div class="state">Chargement du classement…</div>`;
+    content.innerHTML = tableSkeleton(8);
     if (year === CURRENT_SEASON) {
       source.href = "https://sleeper.com/";
       source.textContent = "Source : Sleeper ↗";
@@ -488,6 +625,7 @@ async function renderStandings(data) {
           <h3 style="margin:28px 0 8px;">Évolution du classement</h3>
           ${rankHistoryChart(history)}`;
         bindRankChart(content);
+        enhanceResponsiveTables(content);
         // Playoff odds are the slow part (future projections + simulations): filled in afterwards.
         const { playoffProbabilities } = await computeLivePlayoffOdds(matchupRows, { ready: power.ready, currentWeek, expectedManagers });
         if (playoffProbabilities && select.value === String(CURRENT_SEASON)) {
@@ -496,6 +634,7 @@ async function renderStandings(data) {
             extras.projectedRecords.set(row.manager, row.projectedRecord);
           }
           content.querySelector(".table-wrap").outerHTML = standingsTable(rows, true, extras);
+          enhanceResponsiveTables(content);
         }
       } catch (error) {
         content.innerHTML = `<div class="state"><strong>Connexion live indisponible</strong>${escapeHtml(error.message)}</div>`;
@@ -506,6 +645,7 @@ async function renderStandings(data) {
     source.href = yahooUrl(season);
     source.textContent = "Archive Yahoo ↗";
     content.innerHTML = standingsTable(season.teams);
+    enhanceResponsiveTables(content);
   }
 
   select.addEventListener("change", () => showSeason(Number(select.value)));
@@ -1214,7 +1354,7 @@ async function renderFranchises(data) {
 
     <section class="section"><div class="shell">
       <div class="section-head"><div><p class="eyebrow">Saison régulière</p><h2>Le registre all-time.</h2></div><p>Trié par victoires de saison régulière. Les titres ne servent pas à fabriquer un power ranking implicite.</p></div>
-      <div class="table-wrap franchise-table"><table>
+      <div class="table-wrap franchise-table" data-card-table><table>
         <thead><tr><th>Manager</th><th class="num">Saisons</th><th class="num">V</th><th class="num">D</th><th class="num">N</th><th class="num">Taux</th><th class="num">PF</th><th class="num">Playoffs</th><th class="num">Finales</th><th class="num">Titres</th></tr></thead>
         <tbody>${franchises.map(franchise => `<tr>
           <td class="team-name">${escapeHtml(franchise.manager)}</td><td class="num">${franchise.seasonCount}</td>
@@ -1257,6 +1397,7 @@ async function renderFranchises(data) {
 
   managerSelect.addEventListener("change", () => showFranchise(managerSelect.value));
   showFranchise(managerSelect.value);
+  enhanceResponsiveTables(document.getElementById("app"));
 }
 
 function sleeperStatusLabel(status) {
@@ -1356,6 +1497,8 @@ async function computeLivePlayoffOdds(matchupRows, { ready, currentWeek, expecte
 }
 
 async function renderPowerRankings() {
+  document.getElementById("app").innerHTML = `${pageHero("Power Rankings · 2026", "Mesurer le <em>momentum.</em>", "Un thermomètre transparent de la saison Sleeper — jamais une opinion déguisée en statistique.", { label: "Publication", value: "…", note: "Synchronisation Sleeper" })}
+    <section class="section"><div class="shell">${tableSkeleton(8)}</div></section>`;
   const [league, nflState, standings, matchupRows, syncedAt] = await Promise.all([
     loadSleeperResource(`/league/${SLEEPER_LEAGUE_ID}`),
     loadSleeperResource("/state/nfl"),
@@ -1394,7 +1537,7 @@ async function renderPowerRankings() {
       <strong>${escapeHtml(managerLabel(describeIdentity({ account: row.manager })))}</strong>
       <small>${storedTeamCell(row.manager, row.team)} · ${formatPoints(row.powerScore, 1)}</small>
     </article>`).join("")}</div>
-    <div class="table-wrap power-table"><table>
+    <div class="table-wrap power-table" data-card-table><table>
       <thead><tr><th>Rang</th><th>Manager</th><th>Équipe</th><th class="num">Power</th><th class="num">Bilan</th><th class="num">PPG</th><th class="num">Marge 3 sem.</th></tr></thead>
       <tbody>${result.rankings.map(row => `<tr>
         <td class="rank">#${row.rank}</td><td class="team-name">${storedManagerCell(row.manager, row.team)}</td><td>${storedTeamCell(row.manager, row.team)}</td>
@@ -1435,7 +1578,7 @@ async function renderPowerRankings() {
     <section class="section power-ranking-section"><div class="shell">
       <div class="section-head"><div><p class="eyebrow">Course aux Playoffs</p><h2>Qui tiendrait le rang aujourd'hui.</h2></div><p>Classement victoires puis points marqués — pas de simulation, pas de pourcentage. "Écart" = matchs à rattraper sur la 8e place pour entrer dans le bracket.</p></div>
       ${playoffRace.ready ? `
-        <div class="table-wrap power-table"><table>
+        <div class="table-wrap power-table" data-card-table><table>
           <thead><tr><th>Seed</th><th>Manager</th><th>Équipe</th><th class="num">Bilan</th><th class="num">PF</th><th class="num">Écart</th><th>Statut</th></tr></thead>
           <tbody>${playoffRace.standings.map(row => `<tr>
             <td class="rank">#${row.seed}</td><td class="team-name">${storedManagerCell(row.manager, row.team)}</td><td>${storedTeamCell(row.manager, row.team)}</td>
@@ -1452,7 +1595,7 @@ async function renderPowerRankings() {
     <section class="section power-ranking-section"><div class="shell">
       <div class="section-head"><div><p class="eyebrow">Estimation Adineu · pas une donnée Sleeper</p><h2>Playoff Probabilities.</h2></div><p>Simulation du reste du calendrier (projections joueurs + calendrier réel Sleeper, rescorés aux règles Adineu) — distincte de la Course aux Playoffs ci-dessus, qui reste purement arithmétique.</p></div>
       ${playoffProbabilities?.ready ? `
-        <div class="table-wrap power-table"><table>
+        <div class="table-wrap power-table" data-card-table><table>
           <thead><tr><th>Manager</th><th>Équipe</th><th class="num">Bilan actuel</th><th class="num">Probabilité</th><th class="num">Bilan projeté · S14</th><th class="num">Couverture directe</th></tr></thead>
           <tbody>${playoffProbabilities.probabilities.map(row => {
             const teamName = result.rankings.find(rank => rank.manager === row.manager)?.team ?? null;
@@ -1478,6 +1621,7 @@ async function renderPowerRankings() {
       </div>
       <p class="note"><strong>Garde-fous :</strong> saison régulière uniquement, semaine en cours exclue, couverture complète des équipes obligatoire. Le score va de 0 à 100 et ne remplace pas le classement officiel.</p>
     </div></section>`;
+  enhanceResponsiveTables(document.getElementById("app"));
 }
 
 async function start() {
