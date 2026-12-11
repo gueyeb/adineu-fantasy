@@ -7,6 +7,7 @@ import {
   buildOpponentTimelineModel,
   buildSosEvaluationViewModel
 } from "../public/assets/sos-view.js";
+import { renderSosEvaluation } from "../public/assets/sos-explorer.js";
 
 test("Lot D: summary card and bar model respect units, unavailable teams, and never prescribe ADD/START", () => {
   const response = {
@@ -109,4 +110,12 @@ test("Lot D2: evaluation model keeps global KPIs distinct from filtered rows, ha
   assert.equal(filtered.globalSample, 2); // global KPI unchanged
   assert.equal(filtered.filteredTotal, 1); // filtered scope distinct
   assert.equal(filtered.filteredComparable, 1);
+
+  const html = renderSosEvaluation(evaluation, { position: "WR", teamFilter: "KC" });
+  assert.match(html, /Périmètre global · un seul snapshot \(2 observations \/ 3\)/);
+  assert.match(html, /Sous-ensemble filtré : 2 lignes \(2 comparables\)/);
+  assert.match(html, /Échantillon insuffisant/);
+  assert.match(html, /Semaine de repos \(BYE\)/);
+  assert.match(html, /0 \(exact\)/);
+  assert.doesNotMatch(html, /"BYE_WEEK":1/); // no raw JSON exclusions dump!
 });

@@ -1,4 +1,4 @@
-import { renderSosExplorer } from "./sos-explorer.js?v=9497042a99";
+import { renderSosExplorer } from "./sos-explorer.js?v=daa03e9336";
 import { renderDashboard } from "./public-week.js?v=7d90af6072";
 import { loadSavedTeam, matchesSavedTeam } from "./team-preference.js?v=b80fa08465";
 import { buildStandingsViewModel, buildRankChartModel } from "./standings-view.js?v=27af934c80";

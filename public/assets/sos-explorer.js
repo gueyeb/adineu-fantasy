@@ -6,7 +6,8 @@ import {
   buildSosSummaryCardModel,
   buildSosBarChartModel,
   buildSosRankTrendModel,
-  buildOpponentTimelineModel
+  buildOpponentTimelineModel,
+  buildSosEvaluationViewModel
 } from './sos-view.js?v=d902f84b69';
 const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const number = value => Number.isFinite(value) ? value.toLocaleString('fr-FR', { maximumFractionDigits: 2 }) : '—';
@@ -69,6 +70,93 @@ function renderOpponentTimeline(timeline) {
       <b class="sos-tl-score">${item.adjustedDifficulty !== null ? number(item.adjustedDifficulty) : '—'}</b>
       <span class="sos-tl-badge sos-tl-badge-${item.status.toLowerCase()}">${escape(item.statusLabel)}</span>
     </li>`).join('')}</ol>`;
+}
+
+export function renderSosEvaluation(evaluation, { position = 'WR', teamFilter = '', weekFilter = null } = {}) {
+  const vm = buildSosEvaluationViewModel(evaluation, { teamFilter, weekFilter });
+  const scopeNote = vm.isFiltered
+    ? `Sous-ensemble filtré : ${vm.filteredTotal} ligne${vm.filteredTotal > 1 ? 's' : ''} (${vm.filteredComparable} comparable${vm.filteredComparable > 1 ? 's' : ''}) — les KPI ci-dessus portent sur le snapshot entier (${vm.globalSample}/${vm.globalTotal}).`
+    : `Snapshot entier : ${vm.filteredTotal} ligne${vm.filteredTotal > 1 ? 's' : ''} (${vm.filteredComparable} comparable${vm.filteredComparable > 1 ? 's' : ''}).`;
+
+  const exclusionsHtml = vm.exclusions.length
+    ? `<ul class="sos-excl-list">${vm.exclusions.map(item => `<li><span>${escape(item.label)}</span><b>${item.count}</b></li>`).join('')}</ul>`
+    : '<p class="sos-note">Aucune observation exclue sur ce snapshot.</p>';
+
+  const dumbbellRows = vm.points.map(pt => {
+    if (!pt.comparable) {
+      return `<li class="sos-eval-item sos-eval-excluded">
+        <div class="sos-eval-label"><strong>S${pt.week} · ${escape(pt.offensiveTeam)} / ${escape(pt.defense)}</strong><small>Exclu : ${escape(pt.reasonLabel || 'données incomplètes')}</small></div>
+        <div class="sos-eval-nums"><span class="sos-tl-badge sos-tl-badge-missing">Non comparable</span></div>
+      </li>`;
+    }
+    const left = Math.min(pt.predictedPct, pt.actualPct);
+    const span = Math.abs(pt.actualPct - pt.predictedPct);
+    const over = pt.signedDiff > 0;
+    const exact = pt.absoluteError === 0;
+    const diffLabel = exact ? '0 (exact)' : `${pt.signedDiff > 0 ? '+' : '−'}${number(Math.abs(pt.signedDiff))}`;
+    return `<li class="sos-eval-item">
+      <div class="sos-eval-label">
+        <strong>S${pt.week} · ${escape(pt.offensiveTeam)} / ${escape(pt.defense)}</strong>
+        <small>Prévu ${number(pt.predicted)} → Observé ${number(pt.actual)} · écart ${escape(diffLabel)} (|err| ${number(pt.absoluteError)})</small>
+      </div>
+      <div class="sos-eval-track" aria-hidden="true">
+        <span class="sos-eval-connector ${exact ? 'is-exact' : over ? 'is-over' : 'is-under'}" style="left:${left.toFixed(1)}%;width:${Math.max(span, 0.5).toFixed(1)}%"></span>
+        <i class="sos-dot-pred" style="left:${pt.predictedPct.toFixed(1)}%" title="Prévu : ${number(pt.predicted)}"></i>
+        <i class="sos-dot-act ${exact ? 'is-exact' : over ? 'is-over' : 'is-under'}" style="left:${pt.actualPct.toFixed(1)}%" title="Observé : ${number(pt.actual)}"></i>
+      </div>
+      <div class="sos-eval-nums"><b>|err| ${number(pt.absoluteError)}</b></div>
+    </li>`;
+  }).join('');
+
+  return `
+    <section class="sos-eval-global" aria-label="KPI globaux du snapshot d'évaluation">
+      <div class="sos-eval-head">
+        <div>
+          <span class="sos-chip ${vm.insufficientSample ? 'DIFFICULT' : 'FAVORABLE'}">${vm.insufficientSample ? 'Échantillon insuffisant' : 'Mesures descriptives'}</span>
+          <strong>Périmètre global · un seul snapshot (${vm.globalSample} observations / ${vm.globalTotal})</strong>
+        </div>
+      </div>
+      <div class="sos-metrics">
+        <div><b>${vm.globalSample}</b> observations / ${vm.globalTotal}</div>
+        <div><b>${number(vm.mae)}</b> MAE collective ${escape(position)}</div>
+        <div><b>${number(vm.spearman)}</b> corrélation de rang</div>
+        <div><b>${number(vm.classificationAccuracyPct)} %</b> classes correctes</div>
+      </div>
+      <p class="sos-note">${vm.insufficientSample ? 'Échantillon insuffisant pour conclure sur la fiabilité.' : 'Mesures descriptives, sans garantie prédictive.'} Un snapshot à la fois ; ne pas additionner ces observations entre archives. Les erreurs de score ROS complet nécessitent tous les matchs de l’horizon.</p>
+    </section>
+
+    <section class="sos-eval-exclusions" aria-label="Exclusions du snapshot">
+      <h3>Exclusions du snapshot (${vm.totalExcluded})</h3>
+      ${exclusionsHtml}
+    </section>
+
+    <section class="sos-eval-compare" aria-label="Comparaison prévu et observé">
+      <div class="sos-bars-head">
+        <div>
+          <strong>Prévu vs observé · ${escape(position)} PPR collectifs concédés / match</strong>
+          <small>${escape(scopeNote)}</small>
+        </div>
+        <div class="sos-eval-legend" aria-label="Légende">
+          <span><i class="sos-legend-pred" aria-hidden="true"></i> Prévu (○)</span>
+          <span><i class="sos-legend-act" aria-hidden="true"></i> Observé (●)</span>
+          <span>Échelle 0–${vm.scaleMax}</span>
+        </div>
+      </div>
+      ${vm.points.length
+        ? `<ol class="sos-eval-list">${dumbbellRows}</ol>`
+        : '<p class="sos-note" style="padding:14px 16px;margin:0;">Aucune observation dans le filtre sélectionné.</p>'}
+    </section>
+
+    <details class="sos-method sos-eval-table-fold">
+      <summary>Voir le tableau complet prévu / observé (${vm.filteredTotal} lignes)</summary>
+      <div class="sos-table-wrap" tabindex="0" role="region" aria-label="Tableau d'évaluation SOS">
+        <table>
+          <caption>Prévisions archivées et points ${escape(position)} observés (${vm.isFiltered ? 'lignes filtrées' : 'snapshot entier'})</caption>
+          <thead><tr><th>Semaine</th><th>Attaque / défense</th><th>Prévu</th><th>Observé</th><th>Erreur absolue / statut</th></tr></thead>
+          <tbody>${vm.points.map(pt => `<tr><td>S${pt.week}</td><td>${escape(pt.offensiveTeam)} / ${escape(pt.defense)}</td><td>${number(pt.predicted)}</td><td>${number(pt.actual)}</td><td>${pt.reasonLabel ? escape(pt.reasonLabel) : number(pt.absoluteError)}</td></tr>`).join('') || '<tr><td colspan="5">Aucune ligne dans ce filtre.</td></tr>'}</tbody>
+        </table>
+      </div>
+    </details>`;
 }
 
 export async function renderSosExplorer(app) {
@@ -180,8 +268,11 @@ export async function renderSosExplorer(app) {
   function draw() {
     syncFilterSummary();
     if (evaluation) {
-      const rows = evaluation.rows.filter(row => (!el('team').value || row.offensiveTeam === el('team').value) && (!el('weeks').value || row.targetWeek === Number(el('weeks').value)));
-      el('results').innerHTML = `<div class="sos-metrics"><div><b>${evaluation.sample}</b> observations / ${evaluation.total}</div><div><b>${number(evaluation.mae)}</b> MAE collective ${position}</div><div><b>${number(evaluation.spearman)}</b> corrélation de rang</div><div><b>${number(evaluation.classificationAccuracy === null ? null : evaluation.classificationAccuracy * 100)} %</b> classes correctes</div></div><p>${evaluation.reliability === 'INSUFFICIENT_SAMPLE' ? 'Échantillon insuffisant pour conclure sur la fiabilité.' : 'Mesures descriptives, sans garantie prédictive.'} Un snapshot à la fois ; ne pas additionner ces observations entre archives. Les erreurs de score ROS complet nécessitent tous les matchs de l’horizon.</p><p>Exclusions : ${escape(JSON.stringify(evaluation.exclusions))}</p><div class="sos-table-wrap" tabindex="0" role="region" aria-label="Tableau SOS défilant"><table><caption>Prévisions archivées et points ${position} observés</caption><thead><tr><th>Semaine</th><th>Attaque / défense</th><th>Prévu</th><th>Observé</th><th>Erreur absolue</th></tr></thead><tbody>${rows.map(row => `<tr><td>S${row.targetWeek}</td><td>${escape(row.offensiveTeam)} / ${escape(row.defense)}</td><td>${number(row.predictedAllowedPpr)}</td><td>${number(row.actualAllowedPpr)}</td><td>${row.reason ? escape(row.reason) : number(row.absoluteError)}</td></tr>`).join('')}</tbody></table></div>`;
+      el('results').innerHTML = renderSosEvaluation(evaluation, {
+        position,
+        teamFilter: el('team').value,
+        weekFilter: el('weeks').value || null
+      });
       return;
     }
     if (!response) return;

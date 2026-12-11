@@ -233,3 +233,80 @@
   .sos-tl-item { grid-template-columns: 36px minmax(0, 1fr) auto; }
   .sos-tl-badge { grid-column: 2 / -1; justify-self: start; }
 }
+
+/* ==========================================================================
+   LOT D2 — SOS ÉVALUATION : POINTS RELIÉS PRÉVU/OBSERVÉ & EXCLUSIONS LISIBLES
+   ========================================================================== */
+.sos-eval-global { margin-bottom: 18px; }
+.sos-eval-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 10px; }
+.sos-eval-head strong { font-size: .82rem; letter-spacing: .04em; text-transform: uppercase; color: var(--ink); }
+.sos-eval-global .sos-metrics { margin: 10px 0 12px; }
+
+.sos-eval-exclusions {
+  margin-bottom: 18px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  background: var(--paper-soft);
+}
+.sos-eval-exclusions h3 { margin: 0 0 10px; font-size: .88rem; letter-spacing: .06em; text-transform: uppercase; color: var(--gold); }
+.sos-excl-list { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.sos-excl-list li { display: inline-flex; align-items: center; gap: 8px; padding: 6px 10px; border: 1px solid var(--line); background: var(--paper); font-size: .78rem; }
+.sos-excl-list b { color: var(--gold); font-variant-numeric: tabular-nums; }
+
+.sos-eval-compare {
+  margin-bottom: 18px;
+  border: 1px solid var(--line);
+  background: var(--paper-soft);
+}
+.sos-eval-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; color: var(--muted); font-size: .72rem; font-weight: 700; }
+.sos-eval-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.sos-legend-pred { display: inline-block; width: 10px; height: 10px; border: 2px solid var(--gold); border-radius: 50%; background: var(--paper); }
+.sos-legend-act { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--grass); }
+
+.sos-eval-list { margin: 0; padding: 0; list-style: none; }
+.sos-eval-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(120px, 1fr) auto;
+  align-items: center;
+  gap: 10px 14px;
+  padding: 11px 16px;
+  border-bottom: 1px solid rgba(53, 80, 68, .5);
+}
+.sos-eval-item:last-child { border-bottom: 0; }
+.sos-eval-excluded { grid-template-columns: minmax(0, 1fr) auto; opacity: .82; }
+.sos-eval-label { min-width: 0; }
+.sos-eval-label strong { display: block; font-size: .86rem; }
+.sos-eval-label small { display: block; margin-top: 2px; color: var(--muted); font-size: .72rem; font-variant-numeric: tabular-nums; }
+.sos-eval-track {
+  position: relative;
+  height: 18px;
+  border-bottom: 1px solid rgba(53, 80, 68, .65);
+}
+.sos-eval-connector {
+  position: absolute;
+  top: 8px;
+  height: 3px;
+  background: var(--muted);
+}
+.sos-eval-connector.is-over { background: rgba(184, 255, 61, .7); }
+.sos-eval-connector.is-under { background: rgba(255, 107, 82, .7); }
+.sos-eval-connector.is-exact { background: var(--grass); }
+.sos-dot-pred, .sos-dot-act {
+  position: absolute;
+  top: 4px;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  transform: translateX(-50%);
+}
+.sos-dot-pred { border: 2px solid var(--gold); background: var(--paper); z-index: 2; }
+.sos-dot-act { background: var(--grass); z-index: 3; }
+.sos-dot-act.is-under { background: var(--red); }
+.sos-eval-nums { text-align: right; font-size: .78rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sos-eval-table-fold { margin-top: 16px; }
+.sos-eval-table-fold .sos-table-wrap { margin-top: 10px; }
+
+@media (max-width: 700px) {
+  .sos-eval-item { grid-template-columns: minmax(0, 1fr) auto; padding: 10px 12px; }
+  .sos-eval-track { grid-column: 1 / -1; order: 3; }
+}
