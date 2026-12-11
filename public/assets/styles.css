@@ -2208,6 +2208,110 @@ table tbody tr.is-mine td:first-child { box-shadow: inset 3px 0 0 var(--grass); 
   .e1-focus-picker, .e1-chart-picker { width: 100%; min-width: 0; }
 }
 
+/* ==========================================================================
+   LOT E2 — POWER RANKINGS : 3 SECTIONS SÉPARÉES, BARRES 0–100 & SEUIL TOP 8
+   ========================================================================== */
+.e2-synth-section { padding: 28px 0; }
+.e2-synthesis {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px 24px;
+  padding: 18px 20px;
+  border: 1px solid var(--line);
+  border-left: 5px solid var(--grass);
+  background: var(--paper-soft);
+}
+.e2-synthesis p { margin: 4px 0 0; max-width: 72ch; color: var(--ink); font-size: 0.94rem; line-height: 1.5; }
+.e2-synth-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.e2-chart-shell, .e2-race-shell {
+  border: 1px solid var(--line);
+  background: var(--paper-soft);
+}
+.e2-scale-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--muted);
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.e2-scale-ticks { display: inline-flex; justify-content: space-between; min-width: 140px; gap: 24px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.e2-bar-list, .e2-race-list { margin: 0; padding: 0; list-style: none; }
+.e2-bar-row {
+  display: grid;
+  gap: 8px;
+  padding: 12px 16px;
+  border-bottom: 1px solid rgba(53, 80, 68, 0.55);
+}
+.e2-bar-row:last-child, .e2-race-row:last-child { border-bottom: 0; }
+.e2-bar-row.is-mine, .e2-race-row.is-mine { background: rgba(184, 255, 61, 0.08); box-shadow: inset 4px 0 0 var(--grass); }
+.e2-bar-meta { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: baseline; gap: 10px; }
+.e2-bar-meta:not(:has(> .rank)) { grid-template-columns: minmax(0, 1fr) auto; }
+.e2-bar-name { min-width: 0; }
+.e2-bar-name strong { display: block; font-size: 0.94rem; line-height: 1.2; overflow-wrap: anywhere; }
+.e2-bar-name small { display: block; margin-top: 2px; color: var(--muted); font-size: 0.74rem; font-variant-numeric: tabular-nums; }
+.e2-bar-value { font-family: var(--display); font-size: 1.15rem; font-variant-numeric: tabular-nums; color: var(--grass); white-space: nowrap; }
+.e2-bar-value.negative { color: var(--red); }
+.e2-track { position: relative; height: 10px; background: var(--paper); border: 1px solid rgba(53, 80, 68, 0.7); }
+.e2-track-prob::after {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  left: 50%;
+  width: 1px;
+  background: rgba(255, 180, 67, 0.55);
+  content: "";
+}
+.e2-fill { display: block; height: 100%; }
+.e2-fill-power { background: var(--grass); }
+.e2-fill-prob-high { background: #7dd8ff; }
+.e2-fill-prob-low { background: var(--gold); }
+
+.e2-race-row {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 10px 14px;
+  padding: 12px 16px;
+  border-bottom: 1px solid rgba(53, 80, 68, 0.55);
+}
+.e2-race-team { min-width: 0; }
+.e2-race-team strong { display: block; font-size: 0.94rem; overflow-wrap: anywhere; }
+.e2-race-team small { display: block; margin-top: 2px; color: var(--muted); font-size: 0.74rem; font-variant-numeric: tabular-nums; }
+.e2-race-gap { font-weight: 800; font-size: 0.84rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.e2-race-gap.positive { color: var(--grass); }
+.e2-race-gap.negative { color: var(--red); }
+.e2-race-cutline {
+  padding: 6px 16px;
+  border-top: 2px dashed var(--gold);
+  border-bottom: 1px solid var(--line);
+  background: rgba(255, 180, 67, 0.08);
+  color: var(--gold);
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-align: center;
+  text-transform: uppercase;
+}
+.e2-table-fold { margin-top: 14px; }
+.e2-table-fold .table-wrap { margin-top: 10px; max-width: 100%; }
+
+@media (max-width: 640px) {
+  .e2-race-row { grid-template-columns: 34px minmax(0, 1fr) auto; }
+  .e2-race-row .dash-badge { grid-column: 2 / -1; justify-self: start; }
+  .e2-bar-row, .e2-race-row { padding: 11px 12px; }
+}
+
 /* ADIN-19 F1 — Coach: move summary facts and journal blocks (real / declared / estimate). */
 .coach-move summary .coach-move-facts { display: block; flex-basis: 100%; margin-top: 4px; font-size: .8rem; color: var(--muted); }
 .coach-move summary .coach-move-facts b { color: var(--ink); }

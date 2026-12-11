@@ -2,6 +2,12 @@ import { renderSosExplorer } from "./sos-explorer.js?v=a82891ac6f";
 import { renderDashboard } from "./public-week.js?v=7d90af6072";
 import { loadSavedTeam, matchesSavedTeam } from "./team-preference.js?v=b80fa08465";
 import { buildStandingsViewModel, buildRankChartModel } from "./standings-view.js?v=27af934c80";
+import {
+  buildPowerSectionModel,
+  buildRaceSectionModel,
+  buildProbabilitySectionModel,
+  buildPowerSynthesis
+} from "./power-view.js?v=93c310bcb4";
 import { buildSharedPlayoffContext } from "./playoff-context.js?v=f8c3def9a3";
 import { calculatePowerRankings, MINIMUM_COMPLETED_WEEKS, POWER_WEIGHTS } from "./power-rankings.js?v=b3edd84ff5";
 import {
@@ -1723,7 +1729,7 @@ async function computeLivePlayoffOdds(matchupRows, { ready, currentWeek, expecte
 }
 
 async function renderPowerRankings() {
-  document.getElementById("app").innerHTML = `${pageHero("Power Rankings · 2026", "Mesurer le <em>momentum.</em>", "Un thermomètre transparent de la saison Sleeper — jamais une opinion déguisée en statistique.", { label: "Publication", value: "…", note: "Synchronisation Sleeper" })}
+  document.getElementById("app").innerHTML = `${pageHero("Power Rankings · 2026", "Mesurer le <em>momentum.</em>", "Trois lectures séparées : indice de force (0–100), situation arithmétique au seuil de la 8e place et qualification simulée (0–100 %).", { label: "Publication", value: "…", note: "Synchronisation Sleeper" })}
     <section class="section"><div class="shell">${tableSkeleton(8)}</div></section>`;
   const [league, nflState, standings, matchupRows, syncedAt] = await Promise.all([
     loadSleeperResource(`/league/${SLEEPER_LEAGUE_ID}`),
@@ -1744,8 +1750,6 @@ async function renderPowerRankings() {
 
   // Playoff Probabilities: same gate as Power Rankings above (only attempted once result.ready),
   // then degrades independently on any fetch failure — never blocks the rest of the page.
-  // Fixed seed so the SAME underlying data reproduces the SAME numbers on every reload; only a
-  // real change in scores/projections should move them (docs/prd-playoff-probabilities.md).
   const { playoffProbabilities, playoffProbabilitiesNote } = await computeLivePlayoffOdds(matchupRows, { ready: result.ready, currentWeek, expectedManagers });
 
   const leagueStatus = sleeperStatusLabel(league.status);
@@ -1757,22 +1761,48 @@ async function renderPowerRankings() {
   const progress = Math.min(result.completedWeekCount / MINIMUM_COMPLETED_WEEKS, 1) * 100;
   const latestWeek = result.completedWeeks.at(-1);
 
-  const rankingContent = result.ready ? `
+  const teamByManager = new Map((result.rankings || []).map(row => [row.manager, row.team]));
+  const powerModel = buildPowerSectionModel(result);
+  const raceModel = buildRaceSectionModel(playoffRace);
+  const probModel = buildProbabilitySectionModel(playoffProbabilities, teamByManager);
+  const savedTeam = loadSavedTeam();
+  const savedManagerKey = standings.find(row => matchesSavedTeam({ teamName: row.team_name, account: row.owner_name }, savedTeam))?.owner_name || null;
+  const synthesis = buildPowerSynthesis({ powerModel, raceModel, probModel, focusManagerKey: savedManagerKey });
+
+  const rankingContent = powerModel.ready ? `
     <div class="power-podium">${result.rankings.slice(0, 3).map((row, index) => `<article>
       <span>#${row.rank} · ${index === 0 ? "Leader" : "Challenger"}</span>
       <strong>${escapeHtml(managerLabel(describeIdentity({ account: row.manager })))}</strong>
-      <small>${storedTeamCell(row.manager, row.team)} · ${formatPoints(row.powerScore, 1)}</small>
+      <small>${storedTeamCell(row.manager, row.team)} · ${formatPoints(row.powerScore, 1)} / 100</small>
     </article>`).join("")}</div>
-    <div class="table-wrap power-table" data-card-table><table>
-      <thead><tr><th>Rang</th><th>Manager</th><th>Équipe</th><th class="num">Power</th><th class="num">Bilan</th><th class="num">PPG</th><th class="num">Marge 3 sem.</th></tr></thead>
-      <tbody>${result.rankings.map(row => `<tr>
-        <td class="rank">#${row.rank}</td><td class="team-name">${storedManagerCell(row.manager, row.team)}</td><td>${storedTeamCell(row.manager, row.team)}</td>
-        <td class="num power-score">${formatPoints(row.powerScore, 1)}</td>
-        <td class="num">${row.wins}—${row.losses}${row.ties ? `—${row.ties}` : ""}</td>
-        <td class="num">${formatPoints(row.pointsPerGame, 1)}</td>
-        <td class="num ${row.recentMargin >= 0 ? "positive" : "negative"}">${row.recentMargin >= 0 ? "+" : ""}${formatPoints(row.recentMargin, 1)}</td>
-      </tr>`).join("")}</tbody>
-    </table></div>
+    <div class="e2-chart-shell" role="region" aria-label="Barres comparatives Indice Power Adineu sur 0 à 100">
+      <div class="e2-scale-head">
+        <span>Unité : indice Power Adineu (0–100 · S1 à S${latestWeek} · source Sleeper)</span>
+        <span class="e2-scale-ticks" aria-hidden="true"><b>0</b><b>50</b><b>100</b></span>
+      </div>
+      <ol class="e2-bar-list">${powerModel.rows.map(row => `
+        <li class="e2-bar-row${row.managerKey === savedManagerKey ? " is-mine" : ""}">
+          <div class="e2-bar-meta">
+            <span class="rank">#${row.rank}</span>
+            <div class="e2-bar-name"><strong>${escapeHtml(row.team)}</strong><small>${escapeHtml(row.manager)} · ${escapeHtml(row.record)} · ${formatPoints(row.ppg, 1)} PPG · marge 3 sem. ${escapeHtml(row.recentMarginLabel)}</small></div>
+            <b class="e2-bar-value">${formatPoints(row.powerScore, 1)}</b>
+          </div>
+          <div class="e2-track" aria-hidden="true"><span class="e2-fill e2-fill-power" style="width:${row.barPct.toFixed(1)}%"></span></div>
+        </li>`).join("")}</ol>
+    </div>
+    <details class="method-note e2-table-fold">
+      <summary>Voir le tableau complet de l’Indice Power (bilan, PPG, marge 3 sem.)</summary>
+      <div class="table-wrap power-table" data-card-table><table>
+        <thead><tr><th>Rang</th><th>Manager</th><th>Équipe</th><th class="num">Power /100</th><th class="num">Bilan</th><th class="num">PPG</th><th class="num">Marge 3 sem.</th></tr></thead>
+        <tbody>${result.rankings.map(row => `<tr${row.manager === savedManagerKey ? ' class="is-mine"' : ""}>
+          <td class="rank">#${row.rank}</td><td class="team-name">${storedManagerCell(row.manager, row.team)}</td><td>${storedTeamCell(row.manager, row.team)}</td>
+          <td class="num power-score">${formatPoints(row.powerScore, 1)}</td>
+          <td class="num">${row.wins}—${row.losses}${row.ties ? `—${row.ties}` : ""}</td>
+          <td class="num">${formatPoints(row.pointsPerGame, 1)}</td>
+          <td class="num ${row.recentMargin >= 0 ? "positive" : "negative"}">${row.recentMargin >= 0 ? "+" : ""}${formatPoints(row.recentMargin, 1)}</td>
+        </tr>`).join("")}</tbody>
+      </table></div>
+    </details>
     <p class="note"><strong>Données arrêtées :</strong> semaine ${latestWeek}. La semaine live et les playoffs sont exclus du calcul.</p>` : `
     <div class="power-gate" aria-live="polite">
       <div class="power-lock" aria-hidden="true"><span></span><strong>${result.reason === "insufficient_weeks" ? `${result.completedWeekCount}/${MINIMUM_COMPLETED_WEEKS}` : "!"}</strong></div>
@@ -1785,67 +1815,120 @@ async function renderPowerRankings() {
       </div>
     </div>`;
 
-  document.getElementById("app").innerHTML = `${pageHero("Power Rankings · 2026", "Mesurer le <em>momentum.</em>", "Un thermomètre transparent de la saison Sleeper — jamais une opinion déguisée en statistique.", { label: "Publication", value: result.ready ? `S${latestWeek}` : (result.reason === "insufficient_weeks" ? `${result.completedWeekCount}/2` : "En attente"), note: result.ready ? "Mise à jour automatique" : result.reason === "insufficient_weeks" ? "2 semaines complètes requises" : "Couverture des scores à vérifier" })}
-    <section class="section power-command"><div class="shell">
-      <div class="section-head"><div><p class="eyebrow">Live Sleeper</p><h2>La salle de contrôle.</h2></div><a class="source-link" href="https://sleeper.com/leagues/${SLEEPER_LEAGUE_ID}" target="_blank" rel="noreferrer">Ouvrir la ligue Sleeper ↗</a></div>
-      <div class="power-status-grid">
-        <article class="power-status power-status-primary"><span>Saison 2026</span><strong>${escapeHtml(leagueStatus)}</strong><small>${teamCount} équipes confirmées</small></article>
-        <article class="power-status"><span>Draft</span><strong>${escapeHtml(draftDate)}</strong><small>${escapeHtml(sleeperStatusLabel(draft?.status))}</small></article>
-        <article class="power-status"><span>Format</span><strong>${escapeHtml(draftFormat)} · ${draftRounds || "—"}</strong><small>${draftRounds ? `${draftRounds} tours` : "Tours à confirmer"}${pickTimer ? ` · ${pickTimer} s par choix` : ""}</small></article>
+  const raceContent = raceModel.ready ? `
+    <div class="e2-race-shell" role="region" aria-label="Situation arithmétique au seuil de la 8e place">
+      <div class="e2-scale-head">
+        <span>Unité : victoires puis PF · écart en matchs à la ${raceModel.playoffSpots}e place (sans simulation)</span>
+      </div>
+      <ol class="e2-race-list">${raceModel.rows.map((row, index) => {
+        const cutline = index === raceModel.playoffSpots
+          ? `<li class="e2-race-cutline" aria-hidden="true"><span>Seuil de la ${raceModel.playoffSpots}e place · Top ${raceModel.playoffSpots} dans les huit aujourd’hui</span></li>`
+          : "";
+        return `${cutline}<li class="e2-race-row${row.inPlayoffs ? " is-in" : " is-out"}${row.managerKey === savedManagerKey ? " is-mine" : ""}">
+          <span class="rank">#${row.seed}</span>
+          <div class="e2-race-team"><strong>${escapeHtml(row.team)}</strong><small>${escapeHtml(row.manager)} · ${escapeHtml(row.record)} · ${formatPoints(row.pointsFor, 1)} PF</small></div>
+          <span class="e2-race-gap ${row.gamesBack <= 0 ? "positive" : "negative"}">${escapeHtml(row.gamesBackLabel)}</span>
+          <span class="dash-badge ${row.inPlayoffs ? "dash-badge-grass" : "dash-badge-gold"}">${escapeHtml(row.statusLabel)}</span>
+        </li>`;
+      }).join("")}</ol>
+    </div>
+    <details class="method-note e2-table-fold">
+      <summary>Voir le tableau arithmétique complet (${raceModel.teamCount} équipes)</summary>
+      <div class="table-wrap power-table" data-card-table><table>
+        <thead><tr><th>Seed</th><th>Manager</th><th>Équipe</th><th class="num">Bilan</th><th class="num">PF</th><th class="num">Écart</th><th>Situation</th></tr></thead>
+        <tbody>${raceModel.rows.map(row => `<tr${row.managerKey === savedManagerKey ? ' class="is-mine"' : ""}>
+          <td class="rank">#${row.seed}</td><td class="team-name">${escapeHtml(row.manager)}</td><td>${escapeHtml(row.team)}</td>
+          <td class="num">${escapeHtml(row.record)}</td>
+          <td class="num">${formatPoints(row.pointsFor, 1)}</td>
+          <td class="num ${row.gamesBack <= 0 ? "positive" : "negative"}">${row.gamesBack <= 0 ? "—" : row.gamesBack}</td>
+          <td class="${row.inPlayoffs ? "positive" : "negative"}">${escapeHtml(row.statusLabel)}</td>
+        </tr>`).join("")}</tbody>
+      </table></div>
+    </details>
+    <p class="note"><strong>${raceModel.playoffSpots} places</strong> sur ${raceModel.teamCount} équipes. Lecture purement arithmétique sur les semaines terminées — ne prédit pas les résultats restants.</p>`
+    : `<p class="note">La situation au seuil de la 8e place se déverrouille en même temps que l’Indice Power, une fois deux semaines régulières complètes disponibles pour les ${teamCount} équipes.</p>`;
+
+  const probContent = probModel.ready ? `
+    <div class="e2-chart-shell" role="region" aria-label="Probabilités de qualification simulées Adineu sur 0 à 100 pour cent">
+      <div class="e2-scale-head">
+        <span>Unité : % estimés de finir Top ${GENERAL_SETTINGS_2026.playoffTeams} · horizon S${GENERAL_SETTINGS_2026.regularSeasonWeeks} · ${probModel.simulations.toLocaleString("fr-FR")} simulations Adineu (pas Sleeper)</span>
+        <span class="e2-scale-ticks" aria-hidden="true"><b>0 %</b><b>50 %</b><b>100 %</b></span>
+      </div>
+      <ol class="e2-bar-list">${probModel.rows.map(row => `
+        <li class="e2-bar-row${row.managerKey === savedManagerKey ? " is-mine" : ""}">
+          <div class="e2-bar-meta">
+            <div class="e2-bar-name"><strong>${escapeHtml(row.team)}</strong><small>${escapeHtml(row.manager)} · actuel ${escapeHtml(row.currentRecord)} · projeté S${GENERAL_SETTINGS_2026.regularSeasonWeeks} : ${escapeHtml(row.projectedLabel)}${row.coveragePct != null ? ` · couv. ${row.coveragePct} %` : ""}</small></div>
+            <b class="e2-bar-value ${row.probabilityPct >= 50 ? "positive" : "negative"}">${row.probabilityPct} %</b>
+          </div>
+          <div class="e2-track e2-track-prob" aria-hidden="true"><span class="e2-fill ${row.probabilityPct >= 50 ? "e2-fill-prob-high" : "e2-fill-prob-low"}" style="width:${row.probabilityPct}%"></span></div>
+        </li>`).join("")}</ol>
+    </div>
+    <details class="method-note e2-table-fold">
+      <summary>Voir le tableau complet de la simulation (bilan projeté, couverture directe)</summary>
+      <div class="table-wrap power-table" data-card-table><table>
+        <thead><tr><th>Manager</th><th>Équipe</th><th class="num">Bilan actuel</th><th class="num">Probabilité</th><th class="num">Bilan projeté · S14</th><th class="num">Couverture directe</th></tr></thead>
+        <tbody>${playoffProbabilities.probabilities.map(row => {
+          const teamName = teamByManager.get(row.manager) ?? null;
+          return `<tr${row.manager === savedManagerKey ? ' class="is-mine"' : ""}>
+            <td class="team-name">${storedManagerCell(row.manager, teamName)}</td><td>${storedTeamCell(row.manager, teamName)}</td>
+            <td class="num">${row.currentRecord.wins}–${row.currentRecord.losses}${row.currentRecord.ties ? `–${row.currentRecord.ties}` : ""}</td>
+            <td class="num ${row.probability >= 0.5 ? "positive" : "negative"}">${Math.round(row.probability * 100)}%</td>
+            <td class="num">${formatProjectedRecord(row.projectedRecord)}</td>
+            <td class="num">${row.coveragePct != null ? `${row.coveragePct}%` : "—"}</td>
+          </tr>`;
+        }).join("")}</tbody>
+      </table></div>
+    </details>
+    <p class="note">Bilan projeté = moyenne V–D (–N si nécessaire) sur ${playoffProbabilities.simulations.toLocaleString("fr-FR")} simulations seedées (seed ${playoffProbabilities.seed}, date modèle ${new Date(playoffProbabilities.modelDate).toLocaleDateString("fr-FR")}). Écart-type force d’équipe ${playoffProbabilities.teamStrengthSd} pts, réduction ${Math.round(playoffProbabilities.farWeekShrink * 100)} % au-delà de ${playoffProbabilities.nearWeeks} semaines. <strong>Estimation Adineu, distincte de l’Indice Power et jamais une donnée officielle Sleeper.</strong></p>`
+    : `<p class="note">${escapeHtml(playoffProbabilitiesNote)}</p>`;
+
+  document.getElementById("app").innerHTML = `${pageHero("Power Rankings · 2026", "Mesurer le <em>momentum.</em>", "Trois questions séparées : la force mesurée (0–100), la situation arithmétique au seuil de la 8e place, et la simulation de fin de saison.", { label: "Publication", value: result.ready ? `S${latestWeek}` : (result.reason === "insufficient_weeks" ? `${result.completedWeekCount}/2` : "En attente"), note: result.ready ? "Mise à jour automatique" : result.reason === "insufficient_weeks" ? "2 semaines complètes requises" : "Couverture des scores à vérifier" })}
+    <section class="section e2-synth-section"><div class="shell">
+      <div class="e2-synthesis">
+        <div>
+          <span class="eyebrow">Synthèse · 3 lectures distinctes</span>
+          <p>${escapeHtml(synthesis.text)}</p>
+        </div>
+        <div class="e2-synth-actions">
+          ${synthesis.focusManagerKey ? `<a class="dash-pill dash-pill-primary" href="/teams/?team=${encodeURIComponent(synthesis.focusManagerKey)}">Calendrier & dossier →</a>` : ""}
+          <a class="dash-pill" href="#power-method">Méthode 45/35/20 ↓</a>
+        </div>
       </div>
     </div></section>
 
-    <section class="section power-ranking-section"><div class="shell">
-      <div class="section-head"><div><p class="eyebrow">Indice de forme</p><h2>Le classement du présent.</h2></div><p>Les résultats comptent plus que le bruit. Le scoring et la dynamique récente départagent les bilans.</p></div>
+    <section class="section power-ranking-section" id="power-index"><div class="shell">
+      <div class="section-head"><div><p class="eyebrow">01 · Indice de force (0–100)</p><h2>Indice Power Adineu.</h2></div><p>Percentiles pondérés (45 % taux de victoire, 35 % PPG, 20 % marge sur 3 semaines). Ne mesure pas une probabilité de qualification.</p></div>
       ${syncFreshness(syncedAt)}
       ${rankingContent}
     </div></section>
 
-    <section class="section power-ranking-section"><div class="shell">
-      <div class="section-head"><div><p class="eyebrow">Course aux Playoffs</p><h2>Qui tiendrait le rang aujourd'hui.</h2></div><p>Classement victoires puis points marqués — pas de simulation, pas de pourcentage. "Écart" = matchs à rattraper sur la 8e place pour entrer dans le bracket.</p></div>
-      ${playoffRace.ready ? `
-        <div class="table-wrap power-table" data-card-table><table>
-          <thead><tr><th>Seed</th><th>Manager</th><th>Équipe</th><th class="num">Bilan</th><th class="num">PF</th><th class="num">Écart</th><th>Statut</th></tr></thead>
-          <tbody>${playoffRace.standings.map(row => `<tr>
-            <td class="rank">#${row.seed}</td><td class="team-name">${storedManagerCell(row.manager, row.team)}</td><td>${storedTeamCell(row.manager, row.team)}</td>
-            <td class="num">${row.wins}—${row.losses}${row.ties ? `—${row.ties}` : ""}</td>
-            <td class="num">${formatPoints(row.pointsFor, 1)}</td>
-            <td class="num ${row.gamesBack <= 0 ? "positive" : "negative"}">${row.gamesBack <= 0 ? "—" : row.gamesBack}</td>
-            <td class="${row.inPlayoffs ? "positive" : "negative"}">${row.inPlayoffs ? "Qualifié" : "Dehors"}</td>
-          </tr>`).join("")}</tbody>
-        </table></div>
-        <p class="note"><strong>${playoffRace.playoffSpots} places</strong> sur ${playoffRace.teamCount} équipes. Basé sur les mêmes semaines complètes que le Power Ranking ci-dessus.</p>
-      ` : `<p class="note">La Course aux Playoffs se déverrouille en même temps que le Power Ranking, une fois deux semaines régulières complètes disponibles pour les ${teamCount} équipes.</p>`}
+    <section class="section power-ranking-section" id="playoff-threshold"><div class="shell">
+      <div class="section-head"><div><p class="eyebrow">02 · Arithmétique pure</p><h2>Situation actuelle au seuil de la 8e place.</h2></div><p>Victoires puis points marqués uniquement. « Dans les huit aujourd’hui » constate le rang actuel sans supposer une qualification acquise.</p></div>
+      ${raceContent}
     </div></section>
 
-    <section class="section power-ranking-section"><div class="shell">
-      <div class="section-head"><div><p class="eyebrow">Estimation Adineu · pas une donnée Sleeper</p><h2>Playoff Probabilities.</h2></div><p>Simulation du reste du calendrier (projections joueurs + calendrier réel Sleeper, rescorés aux règles Adineu) — distincte de la Course aux Playoffs ci-dessus, qui reste purement arithmétique.</p></div>
-      ${playoffProbabilities?.ready ? `
-        <div class="table-wrap power-table" data-card-table><table>
-          <thead><tr><th>Manager</th><th>Équipe</th><th class="num">Bilan actuel</th><th class="num">Probabilité</th><th class="num">Bilan projeté · S14</th><th class="num">Couverture directe</th></tr></thead>
-          <tbody>${playoffProbabilities.probabilities.map(row => {
-            const teamName = result.rankings.find(rank => rank.manager === row.manager)?.team ?? null;
-            return `<tr>
-              <td class="team-name">${storedManagerCell(row.manager, teamName)}</td><td>${storedTeamCell(row.manager, teamName)}</td>
-              <td class="num">${row.currentRecord.wins}–${row.currentRecord.losses}${row.currentRecord.ties ? `–${row.currentRecord.ties}` : ""}</td>
-              <td class="num ${row.probability >= 0.5 ? "positive" : "negative"}">${Math.round(row.probability * 100)}%</td>
-              <td class="num">${formatProjectedRecord(row.projectedRecord)}</td>
-              <td class="num">${row.coveragePct != null ? `${row.coveragePct}%` : "—"}</td>
-            </tr>`;
-          }).join("")}</tbody>
-        </table></div>
-        <p class="note">Bilan projeté = moyenne V–D (–N si nécessaire) des mêmes simulations, bilan actuel validé inclus ; les décimales représentent une espérance, pas un résultat garanti. <strong>${GENERAL_SETTINGS_2026.playoffTeams} places</strong> sur ${teamCount} équipes · ${playoffProbabilities.simulations.toLocaleString("fr-FR")} simulations seedées (seed ${playoffProbabilities.seed}, reproductible) · calendrier restant simulé jusqu'à S${GENERAL_SETTINGS_2026.regularSeasonWeeks} · lineups figés à la date du modèle (${new Date(playoffProbabilities.modelDate).toLocaleDateString("fr-FR")}). Le modèle ajoute une incertitude persistante (écart-type ${playoffProbabilities.teamStrengthSd} pts) sur la vraie force d'une équipe et réduit de ${Math.round(playoffProbabilities.farWeekShrink * 100)} % les écarts projetés au-delà des ${playoffProbabilities.nearWeeks} prochaines semaines. "Couverture directe" = part des points projetés d'une équipe qui vient d'une projection Sleeper de la semaine plutôt que d'une moyenne de repli. <strong>Estimation Adineu, jamais une donnée officielle Sleeper.</strong></p>
-      ` : `<p class="note">${escapeHtml(playoffProbabilitiesNote)}</p>`}
+    <section class="section power-ranking-section" id="playoff-simulation"><div class="shell">
+      <div class="section-head"><div><p class="eyebrow">03 · Estimation Adineu (0–100 %)</p><h2>Qualification simulée.</h2></div><p>Simulation Monte Carlo du calendrier restant (projections joueurs rescorées aux règles Adineu). Échelle propre, séparée de l’Indice Power.</p></div>
+      ${probContent}
     </div></section>
 
-    <section class="section"><div class="shell">
-      <div class="section-head"><div><p class="eyebrow">Méthode publique</p><h2>Comment le classement est calculé.</h2></div><p>Ces trois critères expliquent le classement des équipes affiché plus haut. Chaque métrique est convertie en percentile parmi les 12 équipes, puis pondérée.</p></div>
+    <section class="section" id="power-method"><div class="shell">
+      <div class="section-head"><div><p class="eyebrow">Méthode publique</p><h2>Comment l’Indice Power est calculé.</h2></div><p>Chaque métrique est convertie en percentile parmi les 12 équipes, puis pondérée.</p></div>
       <div class="power-formula-grid">
         <article class="power-formula"><span>01 · Résultats</span><strong>${Math.round(POWER_WEIGHTS.winRate * 100)}%</strong><h3>Taux de victoire</h3><p>Une égalité compte comme une demi-victoire.</p></article>
         <article class="power-formula"><span>02 · Production</span><strong>${Math.round(POWER_WEIGHTS.pointsPerGame * 100)}%</strong><h3>Points par match</h3><p>La force offensive sur toutes les semaines terminées.</p></article>
         <article class="power-formula"><span>03 · Forme</span><strong>${Math.round(POWER_WEIGHTS.recentMargin * 100)}%</strong><h3>Marge récente</h3><p>Le différentiel moyen sur les trois dernières semaines complètes.</p></article>
       </div>
       <p class="note"><strong>Garde-fous :</strong> saison régulière uniquement, semaine en cours exclue, couverture complète des équipes obligatoire. Le score va de 0 à 100 et ne remplace pas le classement officiel.</p>
+    </div></section>
+
+    <section class="section power-command"><div class="shell">
+      <div class="section-head"><div><p class="eyebrow">Contexte ligue · Sleeper</p><h2>Format & Draft 2026.</h2></div><a class="source-link" href="https://sleeper.com/leagues/${SLEEPER_LEAGUE_ID}" target="_blank" rel="noreferrer">Ouvrir la ligue Sleeper ↗</a></div>
+      <div class="power-status-grid">
+        <article class="power-status power-status-primary"><span>Saison 2026</span><strong>${escapeHtml(leagueStatus)}</strong><small>${teamCount} équipes confirmées</small></article>
+        <article class="power-status"><span>Draft</span><strong>${escapeHtml(draftDate)}</strong><small>${escapeHtml(sleeperStatusLabel(draft?.status))}</small></article>
+        <article class="power-status"><span>Format</span><strong>${escapeHtml(draftFormat)} · ${draftRounds || "—"}</strong><small>${draftRounds ? `${draftRounds} tours` : "Tours à confirmer"}${pickTimer ? ` · ${pickTimer} s par choix` : ""}</small></article>
+      </div>
     </div></section>`;
   enhanceResponsiveTables(document.getElementById("app"));
 }
