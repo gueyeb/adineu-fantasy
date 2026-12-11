@@ -20,14 +20,14 @@ export function tradeWindowLabel(score) {
 }
 
 /** Short reserves kept next to the gain (the full notes stay in the folded details). */
-export function tradeReserves(score) {
+export function tradeReserves(score, { mineName = null, partnerName = null } = {}) {
   const reserves = [];
   if (!score) return reserves;
   if (score.my_lineup_delta === null || score.their_lineup_delta === null) reserves.push("Couverture incomplète : gain non déterminé");
   if (score.warnings?.length) reserves.push(`${score.warnings.length} avertissement${score.warnings.length > 1 ? "s" : ""} de données`);
   const consequences = score.rosterConsequences;
-  if (consequences?.mine?.cutsNeeded) reserves.push(`${consequences.mine.cutsNeeded} coupe${consequences.mine.cutsNeeded > 1 ? "s" : ""} nécessaire${consequences.mine.cutsNeeded > 1 ? "s" : ""} chez toi`);
-  if (consequences?.theirs?.cutsNeeded) reserves.push(`${consequences.theirs.cutsNeeded} coupe${consequences.theirs.cutsNeeded > 1 ? "s" : ""} chez le partenaire`);
+  if (consequences?.mine?.cutsNeeded) reserves.push(`${consequences.mine.cutsNeeded} coupe${consequences.mine.cutsNeeded > 1 ? "s" : ""} nécessaire${consequences.mine.cutsNeeded > 1 ? "s" : ""} ${mineName ? `chez ${mineName}` : "chez toi"}`);
+  if (consequences?.theirs?.cutsNeeded) reserves.push(`${consequences.theirs.cutsNeeded} coupe${consequences.theirs.cutsNeeded > 1 ? "s" : ""} ${partnerName ? `chez ${partnerName}` : "chez le partenaire"}`);
   if (consequences && (consequences.mine?.outgoingBench?.length || consequences.theirs?.outgoingBench?.length)) reserves.push("Profondeur de banc cédée non valorisée");
   if ((score.calculationReliability || score.confidence) === "MEDIUM") reserves.push("Retour de blessé non confirmé");
   return reserves;
@@ -52,7 +52,7 @@ export function renderTradeImpact(score, { partnerName = "Partenaire", mineName 
   const sentence = mine === null || theirs === null
     ? "Gain de lineup non déterminé pour au moins une équipe (couverture incomplète)."
     : `${escape(mineName)} ${signed(mine)}, ${escape(partnerName)} ${signed(theirs)} pts/sem estimés${period}.`;
-  const reserves = tradeReserves(score);
+  const reserves = tradeReserves(score, mineName === "Toi" ? {} : { mineName, partnerName });
   return `<div class="tc-impact">`
     + `<p class="tc-summary">${sentence}</p>`
     + `<div class="tc-bars" role="img" aria-label="${escape(`Gain de lineup : ${mineName} ${signed(mine)}, ${partnerName} ${signed(theirs)} pts/sem estimés`)}">`

@@ -1,9 +1,10 @@
-import { renderTradeImpact } from "./trade-card-view.js?v=5c56278a66";
+import { renderTradeImpact } from "./trade-card-view.js?v=2da9e69da8";
 
 // ADIN-19 B2: the Calculator's /api/trade-offer answer in three separate blocks: weekly average
 // (pts/sem), cumulative return scenarios (pts au total) and evidence. Presentation only.
 const escape = value => String(value ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const fr = value => String(value).replace(".", ",");
+const total = value => Number.isFinite(value) ? `${signed(value)} pts` : "n/d";
 const signed = value => Number.isFinite(value) ? `${value > 0 ? "+" : value < 0 ? "−" : ""}${fr(Math.abs(value))}` : "n/d";
 
 /** Why no lineup impact is computed for the current selection; null when it can be requested. */
@@ -37,7 +38,7 @@ export function renderCalculatorOffer(offer, { weekFrameText = "" } = {}) {
     </section>
     <section class="calc-block calc-scenarios"><h3>2 · Total cumulé selon le retour des blessés${period ? ` · ${period}` : ""}</h3>
       ${rows.length ? `<div class="table-wrap"><table class="calc-scenario-table"><thead><tr><th scope="col">Scénario</th><th scope="col">${escape(mineName)}</th><th scope="col">${escape(theirName)}</th></tr></thead><tbody>
-        ${rows.map(row => `<tr><td>${escape(row.label)}${Object.keys(row.returnWeeks ?? {}).length ? `<br><small>${Object.entries(row.returnWeeks).map(([name, week]) => `${escape(name)} S${week}`).join(", ")}</small>` : ""}</td><td>${signed(row.myTotal)} pts</td><td>${signed(row.theirTotal)} pts</td></tr>`).join("")}
+        ${rows.map(row => `<tr><td>${escape(row.label)}${Object.keys(row.returnWeeks ?? {}).length ? `<br><small>${Object.entries(row.returnWeeks).map(([name, week]) => `${escape(name)} S${week}`).join(", ")}</small>` : ""}</td><td>${total(row.myTotal)}</td><td>${total(row.theirTotal)}</td></tr>`).join("")}
         </tbody></table></div><p class="note">Points cumulés sur toute la période, pas par semaine.</p>` : '<p class="calc-empty">Aucun scénario : pas de semaine affectable.</p>'}
     </section>
     <details class="calc-block calc-evidence"><summary>Hypothèses et qualité des données</summary>

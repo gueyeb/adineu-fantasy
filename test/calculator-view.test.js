@@ -36,3 +36,15 @@ test("B2: unidentified or same roster is explained, never computed", () => {
   assert.match(calculatorLineupBlocker({ giveCount: 1, receiveCount: 1, giveRoster: 2, receiveRoster: 2 }), /même roster/);
   assert.equal(calculatorLineupBlocker({ giveCount: 1, receiveCount: 1, giveRoster: 1, receiveRoster: 2 }), null);
 });
+
+test("B2 review: unknown totals print n/d, cuts are named after each team", () => {
+  const base = offer();
+  base.scenarios.scenarios[0].myTotal = null;
+  base.seasonAverage.rosterConsequences = { mine: { cutsNeeded: 1 }, theirs: { cutsNeeded: 2 } };
+  const html = renderCalculatorOffer(base);
+  assert.match(html, /<td>n\/d<\/td><td>−3,2 pts<\/td>/);
+  assert.doesNotMatch(html, /n\/d pts/);
+  assert.match(html, /1 coupe nécessaire chez Boukki/);
+  assert.match(html, /2 coupes chez Kuro/);
+  assert.doesNotMatch(html, /chez toi|chez le partenaire/);
+});
