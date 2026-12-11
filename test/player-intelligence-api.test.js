@@ -66,3 +66,21 @@ test('private ingestion requires its own credential and rejects malformed, overs
     assert.equal(writes, 1);
   });
 });
+test('hourly status collection also runs the ESPN season-ending check; an ESPN failure never blocks it', async () => {
+  let fail = false;
+  await serve({ playerIntelligenceToken: 'intelligence-only', playerIntelligenceService: {
+    collectInjuries: async () => { if (fail) throw Error('ESPN down'); return { status: 'INJURIES_COLLECTED', changed: true, shouldRecompute: true }; },
+    collect: async () => ({ status: 'DAILY_SOURCE_COOLDOWN', changed: false, shouldRecompute: false })
+  } }, async base => {
+    const first = await (await fetch(`${base}/api/player-intelligence/collect?team=t0z`, { method: 'POST', headers, body: '{"watchIds":[]}' })).json();
+    assert.equal(first.status, 'DAILY_SOURCE_COOLDOWN');
+    assert.equal(first.shouldRecompute, true);
+    assert.equal(first.injuries.status, 'INJURIES_COLLECTED');
+    fail = true;
+    const second = await fetch(`${base}/api/player-intelligence/collect?team=t0z`, { method: 'POST', headers, body: '{}' });
+    assert.equal(second.status, 200);
+    const body = await second.json();
+    assert.equal(body.shouldRecompute, false);
+    assert.equal(body.injuries.status, 'INJURY_SOURCE_UNAVAILABLE');
+  });
+});

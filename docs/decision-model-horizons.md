@@ -43,7 +43,7 @@ Coach and AI SOS lines also print the explanatory `FANTASY_PLAYOFFS` window with
 
 ## Automatic season-ending evidence from ESPN (11/12/2026)
 
-`POST /api/player-intelligence/collect-injuries` (bearer `PLAYER_INTELLIGENCE_TOKEN`, hourly from n8n, 50 min server cooldown) reads ESPN's keyless league-wide injury report (`site.api.espn.com/apis/site/v2/sports/football/nfl/injuries`, `scripts/espn-injuries.js`). The source was chosen because Sleeper's `injury_status` only says IR and carries no return date or note. A QB/RB/WR/TE/K becomes a CONFIRMED `INJURY` with `seasonEndingConfirmed: true` only when all three conditions hold:
+`POST /api/player-intelligence/collect-injuries` (bearer `PLAYER_INTELLIGENCE_TOKEN`, 50 min server cooldown; also run by the existing hourly n8n `/collect` call, whose response carries `injuries` and whose `shouldRecompute` includes an ESPN change, so no extra n8n node — an ESPN failure never blocks the Sleeper snapshot) reads ESPN's keyless league-wide injury report (`site.api.espn.com/apis/site/v2/sports/football/nfl/injuries`, `scripts/espn-injuries.js`). The source was chosen because Sleeper's `injury_status` only says IR and carries no return date or note. A QB/RB/WR/TE/K becomes a CONFIRMED `INJURY` with `seasonEndingConfirmed: true` only when all three conditions hold:
 - ESPN lists him as Injured Reserve or Out;
 - ESPN's `returnDate` is after the last week-17 kickoff + 6 h (from the nflverse schedule);
 - a sentence names him (or starts with He/His), states the season is over, and contains no hedge or negation.

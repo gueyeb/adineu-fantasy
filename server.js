@@ -219,6 +219,13 @@ export function createAppServer({
     }
     const followedTeam = async () => resolveCoachTeam({ param: url.searchParams.get("team"), settings: (await coachSettingsStore.load()).settings }).team;
     if (url.pathname.startsWith('/api/player-intelligence')) {
+    // The hourly n8n status call also runs the ESPN season-ending check (own 50 min cooldown);
+    // its failure never blocks the Sleeper snapshot.
+    const collectStatusesAndInjuries = async input => {
+      const injuries = await playerIntelligenceService.collectInjuries().catch(error => ({ status: 'INJURY_SOURCE_UNAVAILABLE', error: String(error.message).slice(0, 200), changed: false, shouldRecompute: false }));
+      const statuses = await playerIntelligenceService.collect({ team: await followedTeam(), watchIds: input.watchIds ?? [] });
+      return { ...statuses, changed: Boolean(statuses.changed || injuries.changed), shouldRecompute: Boolean(statuses.shouldRecompute || injuries.shouldRecompute), injuries };
+    };
       if (!playerIntelligenceToken) return sendJson(response, 503, { error: 'PLAYER_INTELLIGENCE_TOKEN not configured' });
       const expected = Buffer.from(`Bearer ${playerIntelligenceToken}`), received = Buffer.from(request.headers.authorization || '');
       if (received.length !== expected.length || !timingSafeEqual(received, expected)) return sendJson(response, 401, { error: 'Unauthorized' });
@@ -237,7 +244,7 @@ export function createAppServer({
           : url.pathname.endsWith('/news/ack') ? await playerIntelligenceService.acknowledgeNews(input)
           : url.pathname.endsWith('/collect-news') ? await playerIntelligenceService.collectNews({ team: await followedTeam() })
           : url.pathname.endsWith('/collect-injuries') ? await playerIntelligenceService.collectInjuries()
-          : await playerIntelligenceService.collect({ team: await followedTeam(), watchIds: input.watchIds ?? [] });
+          : await collectStatusesAndInjuries(input);
         if (result.changed) { contextCache.clear(); freeAgentsCache.clear(); }
         return sendJson(response, 200, result);
       } catch (error) { return sendJson(response, error.status || 503, { error: error.status ? error.message : 'PLAYER_INTELLIGENCE_SOURCE_UNAVAILABLE' }); }
