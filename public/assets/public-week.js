@@ -1,6 +1,6 @@
 import { getLeagueCore, sleeperGet, SLEEPER_LEAGUE_ID } from './sleeper-client.js?v=7e417ce899';
 import { buildWeeklyAwards, resolveCompletedAwardsWeek, publicTeamIdentity } from './weekly-awards.js?v=fbe776fba5';
-import { renderWeeklyAwards } from './weekly-awards-view.js?v=ead74e2c71';
+import { renderWeeklyAwards } from './weekly-awards-view.js?v=c6d4c4f525';
 import { loadSavedTeam, saveSavedTeam, matchesSavedTeam } from './team-preference.js?v=b80fa08465';
 
 const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, character => ({

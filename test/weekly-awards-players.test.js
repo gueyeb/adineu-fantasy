@@ -87,3 +87,20 @@ test('maximum fills required positions even with negative actual scores', () => 
   assert.equal(computeOptimalLineupPoints({ playerIds: ['def'], playersPoints: { def: -3 },
     playerCatalog: { def: { position: 'DEF' } }, rosterPositions: ['DEF'] }), -3);
 });
+
+test('G1: bench gap bars sorted by gap, n/d without bar, secondary tables folded, compact unchanged', () => {
+  const recap = { ready: true, week: 9, awards: [], matchups: [], allPlay: [], teams: [{}, {}, {}], playerAwards: [], benchAwards: [],
+    lineupPerformance: [
+      { teamName: 'Small', actualScore: 100, maximum: 104, gap: 4, efficiency: 96.15 },
+      { teamName: 'Big', actualScore: 90, maximum: 120, gap: 30, efficiency: 75 },
+      { teamName: 'Unknown', actualScore: 80, maximum: null, gap: null, efficiency: null }] };
+  const html = renderWeeklyAwards(recap);
+  assert.ok(html.indexOf('>Big<') < html.indexOf('>Small<') && html.indexOf('>Small<') < html.indexOf('>Unknown<'));
+  assert.match(html, /width:75%/);
+  assert.match(html, /90,00 sur 120,00 possibles · 30,00 laissés au banc · 75,00 %/);
+  assert.match(html, /Unknown<\/span><small>80,00 pts · maximum non déterminé/);
+  assert.equal((html.match(/lineup-gap-fill/g) || []).length, 2);
+  assert.match(html, /<details class="weekly-details"><summary>Comparer les 3 équipes en all-play/);
+  assert.match(html, /<details class="weekly-details"><summary>Joueurs de la semaine/);
+  assert.doesNotMatch(renderWeeklyAwards(recap, { compact: true }), /Points laissés au banc/);
+});

@@ -2222,3 +2222,13 @@ table tbody tr.is-mine td:first-child { box-shadow: inset 3px 0 0 var(--grass); 
 .journal-observed .journal-tag { color: var(--grass); }
 .journal-declared .journal-tag { color: #74b9ff; }
 .journal-counterfactual .journal-tag { color: var(--gold); }
+
+/* ADIN-19 G1 — Récap: points left on the bench, score vs theoretical maximum. */
+.lineup-gap-list { list-style: none; margin: 0; padding: 0; }
+.recap-bench .lineup-gap-row { display: grid; grid-template-columns: minmax(0, 12rem) minmax(0, 1fr); gap: 4px 12px; align-items: center; padding: 8px 0; border: 0; border-bottom: 1px solid var(--line); background: none; font-size: .9rem; }
+.recap-bench .lineup-gap-row small { grid-column: 2; color: var(--muted); font-size: .78rem; font-variant-numeric: tabular-nums; }
+.recap-bench .lineup-gap-row span { margin: 0; color: inherit; font-size: inherit; }
+.recap-bench .lineup-gap-team { font-weight: 700; overflow-wrap: anywhere; }
+.recap-bench .lineup-gap-track { display: block; height: 10px; background: var(--panel); border: 1px solid var(--line); }
+.recap-bench .lineup-gap-fill { display: block; height: 100%; background: var(--grass); }
+@media (max-width: 640px) { .recap-bench .lineup-gap-row { grid-template-columns: 1fr; } .recap-bench .lineup-gap-row small { grid-column: 1; } }
