@@ -68,3 +68,168 @@
   .sos-table summary { min-width: 160px; min-height: 44px; }
   .sos-scroll-hint { display: block; }
 }
+
+/* ==========================================================================
+   LOT D — SOS COURANT : SYNTHÈSE, BARRES, COURBE DE RANG & FRISE ADVERSAIRES
+   ========================================================================== */
+.sos-subbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px 20px;
+  padding: 12px 0;
+}
+.sos-snapshot-field { min-width: 240px; flex: 0 1 320px; }
+.sos-snapshot-field[hidden] { display: none; }
+.sos-fold-filters {
+  margin: 4px 0 18px;
+  padding: 4px 16px 12px;
+  border: 1px solid var(--line);
+  background: var(--paper-soft);
+}
+.sos-fold-filters > summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--gold);
+  font-size: .72rem;
+  font-weight: 800;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.sos-fold-filters .sos-filters {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin-top: 8px;
+}
+
+.sos-summary-card {
+  display: grid;
+  gap: 14px;
+  margin-bottom: 18px;
+  padding: 18px 20px;
+  border: 1px solid var(--grass);
+  border-top: 5px solid var(--grass);
+  background: var(--paper-soft);
+}
+.sos-summary-top { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.sos-summary-scope { color: var(--muted); font-size: .72rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.sos-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1px;
+  border: 1px solid var(--line);
+  background: var(--line);
+}
+.sos-summary-grid > div { padding: 12px 14px; background: var(--paper); min-width: 0; }
+.sos-summary-grid span { display: block; color: var(--muted); font-size: .64rem; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
+.sos-summary-grid strong { display: block; margin-top: 6px; color: var(--ink); font-family: var(--display); font-size: 1.35rem; line-height: 1.05; font-variant-numeric: tabular-nums; }
+.sos-summary-grid strong small { display: inline; font-family: var(--body); font-size: .76rem; color: var(--muted); font-weight: 600; }
+.sos-summary-grid > div > small { display: block; margin-top: 4px; color: var(--muted); font-size: .72rem; }
+.sos-summary-sentence { margin: 0; color: var(--ink); font-size: .88rem; line-height: 1.5; max-width: 80ch; }
+
+.sos-bars-panel {
+  margin-bottom: 20px;
+  border: 1px solid var(--line);
+  background: var(--paper-soft);
+}
+.sos-bars-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+}
+.sos-bars-head strong { display: block; font-size: .82rem; letter-spacing: .04em; text-transform: uppercase; }
+.sos-bars-head small { display: block; margin-top: 2px; color: var(--muted); font-size: .72rem; }
+.sos-bars-head > span { color: var(--grass); font-size: .72rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+.sos-bars-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0;
+  margin: 0;
+  padding: 6px 10px;
+  list-style: none;
+  max-height: 360px;
+  overflow-y: auto;
+}
+.sos-bar-item { min-width: 0; border-bottom: 1px solid rgba(53, 80, 68, .4); }
+.sos-bar-item.is-selected { background: rgba(184, 255, 61, .09); box-shadow: inset 3px 0 0 var(--grass); }
+.sos-bar-btn {
+  display: grid;
+  grid-template-columns: 32px 42px minmax(0, 1fr) 68px;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 40px;
+  padding: 5px 8px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-size: .8rem;
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: 0;
+  text-align: left;
+  cursor: pointer;
+}
+.sos-workspace .sos-bar-btn { border: 0; background: transparent; color: var(--ink); min-height: 40px; padding: 5px 8px; text-transform: none; letter-spacing: 0; }
+.sos-workspace .sos-bar-btn:hover { filter: none; background: rgba(184, 255, 61, .06); }
+.sos-bar-rank { color: var(--grass); font-family: var(--display); font-size: .78rem; font-variant-numeric: tabular-nums; }
+.sos-bar-team { font-family: var(--display); font-size: .85rem; font-weight: 400; }
+.sos-bar-track { position: relative; display: block; height: 10px; background: var(--paper); border: 1px solid rgba(53, 80, 68, .7); }
+.sos-bar-fill { display: block; height: 100%; background: var(--muted); }
+.sos-bar-FAVORABLE { background: var(--grass); }
+.sos-bar-NEUTRAL { background: #7dd8ff; }
+.sos-bar-DIFFICULT { background: var(--red); }
+.sos-bar-avg { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--gold); }
+.sos-bar-val { text-align: right; font-variant-numeric: tabular-nums; font-weight: 800; font-size: .78rem; white-space: nowrap; }
+.sos-bar-val small { display: inline; margin: 0; color: var(--gold); font-size: .64rem; }
+
+.sos-row-selected td { background: rgba(184, 255, 61, .07); }
+.sos-trend-block { margin: 12px 0 16px; padding: 12px; border: 1px solid var(--line); background: var(--paper); }
+.sos-trend-svg-wrap { overflow-x: auto; margin: 8px 0; }
+.sos-trend-svg { display: block; width: 100%; max-width: 460px; height: auto; }
+.sos-trend-list { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0; padding: 0; list-style: none; }
+.sos-trend-list li { display: inline-flex; align-items: baseline; gap: 6px; padding: 4px 8px; border: 1px solid var(--line); background: var(--paper-soft); font-size: .72rem; }
+.sos-trend-list strong { color: var(--grass); font-variant-numeric: tabular-nums; }
+.sos-trend-list small { display: inline; margin: 0; color: var(--muted); font-size: .68rem; }
+
+.sos-timeline { display: grid; gap: 8px; margin: 14px 0 4px; padding: 0; list-style: none; }
+.sos-tl-item {
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr) 56px auto;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--line);
+  background: var(--panel);
+}
+.sos-tl-covered { border-left-color: var(--grass); }
+.sos-tl-missing { border-left-color: var(--red); }
+.sos-tl-bye { border-left-color: var(--gold); opacity: .88; }
+.sos-tl-week { color: var(--grass); font-family: var(--display); font-size: .88rem; font-variant-numeric: tabular-nums; }
+.sos-tl-main { min-width: 0; }
+.sos-tl-main strong { display: block; font-size: .86rem; }
+.sos-tl-main small { display: block; margin-top: 2px; color: var(--muted); font-size: .7rem; }
+.sos-tl-score { text-align: right; font-family: var(--display); font-size: 1.05rem; font-weight: 400; color: var(--ink); font-variant-numeric: tabular-nums; }
+.sos-tl-badge { padding: 2px 7px; border: 1px solid var(--line); font-size: .62rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; }
+.sos-tl-badge-covered { border-color: rgba(184, 255, 61, .5); color: var(--grass); background: rgba(184, 255, 61, .1); }
+.sos-tl-badge-missing { border-color: rgba(255, 107, 82, .5); color: var(--red); background: rgba(255, 107, 82, .1); }
+.sos-tl-badge-bye { border-color: rgba(255, 180, 67, .5); color: var(--gold); background: rgba(255, 180, 67, .1); }
+
+@media (max-width: 960px) {
+  .sos-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sos-bars-list { grid-template-columns: 1fr; }
+}
+@media (max-width: 640px) {
+  .sos-summary-card { padding: 14px; }
+  .sos-fold-filters .sos-filters { grid-template-columns: 1fr; }
+  .sos-tl-item { grid-template-columns: 36px minmax(0, 1fr) auto; }
+  .sos-tl-badge { grid-column: 2 / -1; justify-self: start; }
+}
