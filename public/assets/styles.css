@@ -2336,3 +2336,15 @@ table tbody tr.is-mine td:first-child { box-shadow: inset 3px 0 0 var(--grass); 
 .recap-bench .lineup-gap-track { display: block; height: 10px; background: var(--panel); border: 1px solid var(--line); }
 .recap-bench .lineup-gap-fill { display: block; height: 100%; background: var(--grass); }
 @media (max-width: 640px) { .recap-bench .lineup-gap-row { grid-template-columns: 1fr; } .recap-bench .lineup-gap-row small { grid-column: 1; } }
+
+/* ADIN-19 G2 — Game Center player rankings: four columns and floor–ceiling ranges. */
+#rankings-content table.rk-table { min-width: 0; width: 100%; }
+.rk-table td, .rk-table th { vertical-align: middle; white-space: normal; overflow-wrap: anywhere; }
+.rk-proj { min-width: 9rem; }
+.rk-proj b { font-variant-numeric: tabular-nums; }
+.rk-range { position: relative; display: block; height: 10px; margin: 6px 0 4px; background: var(--panel); border: 1px solid var(--line); }
+.rk-range-band { position: absolute; top: 0; bottom: 0; background: rgba(184, 255, 61, .35); }
+.rk-range-mark { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--grass); }
+.rk-range-text { display: block; color: var(--muted); font-size: .74rem; font-variant-numeric: tabular-nums; }
+.rk-status { margin-left: 4px; padding: 0 4px; border: 1px solid var(--gold); color: var(--gold); font-size: .68rem; font-weight: 700; }
+@media (max-width: 640px) { .rk-table td, .rk-table th { padding: 8px 6px; } .rk-proj { min-width: 6.5rem; } .rk-table td:first-child { width: 2rem; } }

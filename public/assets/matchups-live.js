@@ -1,8 +1,8 @@
 import { renderTeamScheduleView } from './team-schedule-view.js?v=1942740871';
 import { matchesSavedTeam } from "./team-preference.js?v=b80fa08465";
 import { renderLiveStandings, renderLiveTrackerCards, renderNflLiveGames } from "./live-tracker-view.js?v=7ff47aa0d6";
+import { renderRankingsTable } from "./rankings-view.js?v=bd6769a093";
 import { renderFinalStandings, renderPlayoffBracket, renderSeasonBanner, renderSeasonRecap } from "./playoff-view.js?v=813342fbbb";
-import { tierChip, tierSeparator } from "./tier-view.js?v=d3a45b4046";
 import { sleeperManager } from "./rivalry-week.js?v=adb53f3728";
 import { describeIdentity, teamLabel } from "./manager-identity.js?v=7f451cdf4d";
 import { buildWeeklyAwards, resolveCompletedAwardsWeek } from "./weekly-awards.js?v=fbe776fba5";
@@ -598,11 +598,7 @@ export async function renderMatchupsHub(container, {
     if (!rankingsReport) return;
     const rows = (rankingsPosition === "FLEX" ? rankingsReport.flex : rankingsReport.byPosition[rankingsPosition]).filter(row =>
       rankingsFilter.value === "mine" ? String(row.holderRosterId) === coachRosterHint() : !row.beyondLimit && (rankingsFilter.value !== "free" || row.holder === null));
-    const number = (value, suffix = "") => Number.isFinite(value) ? `${value.toFixed(suffix ? 0 : 1)}${suffix}` : "—";
-    rankingsContent.innerHTML = `${renderFreshness(rankingsReport.projectionsAsOf ?? rankingsReport.generatedAt, { source: rankingsReport.projectionsAsOf ? "Projections Sleeper" : "Classements Adineu", verb: rankingsReport.projectionsAsOf ? "lues" : "calculés" })}<div class="table-wrap" tabindex="0" role="region" aria-label="Classements ${rankingsPosition}"><table><thead><tr>${["Rang", "Joueur", "Équipe fantasy", "Proj.", "Plancher", "Plafond", "Boom", "Bust", "Matchup", "Statut"].map(label => `<th scope="col">${label}</th>`).join("")}</tr></thead><tbody>${rows.map((row, index) => `${tierSeparator({ ...row, position: rankingsPosition }, index ? { ...rows[index - 1], position: rankingsPosition } : null, 10)}<tr>
-      <td>${row.rank ?? "—"}</td><td>${tierChip(row.tier)}${escapeHtml(row.name)}<br><small>${escapeHtml(row.position)} · ${escapeHtml(row.nflTeam)}</small></td>
-      <td>${escapeHtml(row.holder ?? "Free agent")}</td><td>${number(row.projection)}</td><td>${number(row.floor)}</td><td>${number(row.ceiling)}</td><td>${number(row.boomPct, "%")}</td><td>${number(row.bustPct, "%")}</td>
-      <td>${row.matchup.opponent ? `${escapeHtml(row.matchup.opponent)} · ${escapeHtml(row.matchup.label)}${row.matchup.rank ? ` #${row.matchup.rank}` : ""}` : row.injuryStatus === "BYE" ? "BYE" : "—"}</td><td>${escapeHtml(row.injuryStatus || "—")}</td></tr>`).join("") || '<tr><td colspan="10">Aucun joueur dans ce filtre.</td></tr>'}</tbody></table></div>`;
+    rankingsContent.innerHTML = `${renderFreshness(rankingsReport.projectionsAsOf ?? rankingsReport.generatedAt, { source: rankingsReport.projectionsAsOf ? "Projections Sleeper" : "Classements Adineu", verb: rankingsReport.projectionsAsOf ? "lues" : "calculés" })}${renderRankingsTable(rows, { position: rankingsPosition })}`;
   }
   async function loadRankings() {
     const request = ++rankingsRequest;
