@@ -25,6 +25,7 @@ import {
   buildSleeperSeasonMeetings,
   sleeperManager
 } from "./rivalry-week.js?v=adb53f3728";
+import { buildRivalryStatusModel, buildRivalryCardModel } from "./rivalry-view.js?v=4a872f50ef";
 import { accountNote, describeIdentity, managerLabel, teamLabel } from "./manager-identity.js?v=7f451cdf4d";
 import { renderTradesPage } from "./trade-ui.js?v=4c72db6c3a";
 import { renderMatchupsHub } from "./matchups-live.js?v=bc99095887";
@@ -1559,20 +1560,23 @@ async function renderRivalryWeek(data) {
   const playoffGames = allYahooPlayoffSeasons(data, playoffArchive).flatMap(season =>
     season.games.map(game => ({ ...game, year: season.year })));
 
-  // Rivalry Tracker 2026 : dès qu'un vrai matchup Sleeper est publié entre deux managers
-  // d'une paire suivie, il rejoint le bilan all-time ci-dessous (jamais deviné, jamais projeté).
+  // Rivalry Tracker 2026 & contrôle officiel S8 :
+  // - Une rencontre 2026 ne rejoint le bilan all-time qu'une fois publiée avec un score non nul.
+  // - Le calendrier S8 Sleeper est lu avant rendu pour placer le statut officiel avant les cartes.
   let liveMeetings = [];
-  const sleeperContext = { league: null, rosters: [], users: [] };
+  let week8Status = "unavailable";
+  let week8LiveMatchups = [];
   try {
-    sleeperContext.league = await loadSleeperResource(`/league/${SLEEPER_LEAGUE_ID}`);
-    if (sleeperContext.league.status !== "pre_draft") {
-      const [nflState, rosters, users] = await Promise.all([
+    const league = await loadSleeperResource(`/league/${SLEEPER_LEAGUE_ID}`);
+    if (league.status === "pre_draft") {
+      week8Status = "pre_draft";
+    } else {
+      const [nflState, rosters, users, week8Rows] = await Promise.all([
         loadSleeperResource("/state/nfl"),
         loadSleeperResource(`/league/${SLEEPER_LEAGUE_ID}/rosters`),
-        loadSleeperResource(`/league/${SLEEPER_LEAGUE_ID}/users`)
+        loadSleeperResource(`/league/${SLEEPER_LEAGUE_ID}/users`),
+        loadSleeperResource(`/league/${SLEEPER_LEAGUE_ID}/matchups/${RIVALRY_WEEK}`).catch(() => null)
       ]);
-      sleeperContext.rosters = rosters;
-      sleeperContext.users = users;
       const currentWeek = resolveOperationalWeek(nflState);
       const completedWeeks = Array.from({ length: Math.max(0, currentWeek - 1) }, (_, index) => index + 1);
       const weeksOfRows = await Promise.all(completedWeeks.map(async week => ({
@@ -1580,34 +1584,83 @@ async function renderRivalryWeek(data) {
         rows: await loadSleeperResource(`/league/${SLEEPER_LEAGUE_ID}/matchups/${week}`)
       })));
       liveMeetings = buildSleeperSeasonMeetings(weeksOfRows, rosters, users);
+
+      if (Array.isArray(week8Rows)) {
+        week8LiveMatchups = buildSleeperWeek(week8Rows, rosters, users);
+        week8Status = week8LiveMatchups.length === 6 ? "published" : "incomplete";
+      } else {
+        week8Status = "unavailable";
+      }
     }
   } catch {
-    // Sleeper indisponible : le tracker reste figé sur l'historique Yahoo, la page continue.
+    week8Status = "unavailable";
   }
 
   const rivalries = buildRivalryRecords(matchupArchive, playoffGames, liveMeetings);
   const totalMeetings = rivalries.reduce((total, rivalry) => total + rivalry.games, 0);
   const liveRivalryCount = rivalries.filter(rivalry => rivalry.lastFive.some(game => game.year === 2026)).length;
-  const formLabel = result => ({ W: "V", L: "D", T: "N" })[result];
 
-  function pointDifference(rivalry) {
-    if (Math.abs(rivalry.pointDifference) < 0.001) return "Points parfaitement égaux";
-    const leader = rivalry.pointDifference > 0 ? rivalry.managerA : rivalry.managerB;
-    return `${escapeHtml(leader)} +${formatPoints(Math.abs(rivalry.pointDifference))}`;
-  }
+  const statusModel = buildRivalryStatusModel({
+    status: week8Status,
+    liveMatchups: week8LiveMatchups,
+    proposedRivalries: rivalries,
+    week: RIVALRY_WEEK,
+    liveRivalryCount
+  });
+  const cardModels = rivalries.map((rivalry, index) => buildRivalryCardModel(rivalry, index, {
+    officialMatchKeys: statusModel.officialMatchKeys
+  }));
 
-  function playoffLabel(rivalry) {
-    if (!rivalry.playoffs.games) return "Aucun duel";
-    return `${rivalry.playoffs.winsA}—${rivalry.playoffs.winsB} · ${rivalry.playoffs.games} match${rivalry.playoffs.games > 1 ? "s" : ""}`;
-  }
+  const officialGridHtml = statusModel.officialMatchups.length
+    ? `<div class="schedule-grid h2-official-grid">${statusModel.officialMatchups.map(matchup => `<article class="schedule-match${matchup.matchesProposal ? " h2-match-hit" : ""}">
+        <header class="h2-match-head">
+          <span>Match ${String(matchup.index).padStart(2, "0")}</span>
+          ${matchup.matchesProposal ? `<em class="h2-match-tag">= Proposition</em>` : ""}
+        </header>
+        <div><strong>${escapeHtml(matchup.managerA)}</strong><i>VS</i><strong>${escapeHtml(matchup.managerB)}</strong></div>
+        ${matchup.hasScore ? `<small>${formatPoints(matchup.pointsA)} — ${formatPoints(matchup.pointsB)}</small>` : `<small>À jouer</small>`}
+      </article>`).join("")}</div>`
+    : "";
+
+  const cardsHtml = cardModels.map(card => `
+    <article class="rivalry-card h2-card">
+      <header>
+        <span>Affiche ${card.numberLabel}${card.isOfficialWeek8 ? ` · <em class="h2-official-pill">Publié S${RIVALRY_WEEK}</em>` : ""}</span>
+        <strong>${escapeHtml(card.title)}</strong>
+      </header>
+      <div class="rivalry-contenders">
+        <div class="rivalry-manager rivalry-manager-a"><small>Manager</small><strong>${escapeHtml(card.managerA)}</strong><span>${card.winsA} victoire${card.winsA > 1 ? "s" : ""}</span></div>
+        <div class="rivalry-score"><span>Régulier</span><strong>${card.winsA}<i>—</i>${card.winsB}</strong><small>${card.games} match${card.games > 1 ? "s" : ""}</small></div>
+        <div class="rivalry-manager rivalry-manager-b"><small>Manager</small><strong>${escapeHtml(card.managerB)}</strong><span>${card.winsB} victoire${card.winsB > 1 ? "s" : ""}</span></div>
+      </div>
+      <footer>
+        <div><span>Diff. points</span><strong>${escapeHtml(card.pointDiffLabel)}</strong></div>
+        <div><span>Série</span><strong>${escapeHtml(card.streakLabel)}</strong></div>
+        <div><span>Playoffs (à part)</span><strong>${escapeHtml(card.playoffs.label)}</strong></div>
+      </footer>
+      <div class="h2-recent">
+        <span class="h2-recent-label">5 derniers matchs · vue ${escapeHtml(card.managerA)}</span>
+        <ol class="h2-recent-list" aria-label="Cinq derniers résultats de ${escapeHtml(card.managerA)} face à ${escapeHtml(card.managerB)}">
+          ${card.recentGames.map(game => `<li class="h2-recent-item${game.isLive2026 ? " is-live" : ""}">
+            <b class="h2-res result-${game.cssResult}" aria-label="${game.code === "V" ? "Victoire" : game.code === "D" ? "Défaite" : "Nul"} ${escapeHtml(card.managerA)}">${game.code}</b>
+            <span class="h2-recent-date">${escapeHtml(game.dateLabel)}${game.isLive2026 ? " <small>2026</small>" : ""}</span>
+            <strong class="h2-recent-score">${escapeHtml(game.scoreLabel)}</strong>
+          </li>`).join("")}
+        </ol>
+      </div>
+      <details class="h2-card-note">
+        <summary>Contexte du duel</summary>
+        <p>${escapeHtml(card.balanceSummary)} ${escapeHtml(card.note)}</p>
+      </details>
+    </article>`).join("");
 
   document.getElementById("app").innerHTML = `
     <section class="rivalry-hero"><div class="shell rivalry-hero-grid">
       <div class="rivalry-hero-copy">
-        <p class="eyebrow">Adineu Rivalry Week · 2026</p>
+        <p class="eyebrow">Adineu Rivalry Week · Semaine ${RIVALRY_WEEK}</p>
         <h1>Toute une histoire.<br><em>Un seul dimanche.</em></h1>
-        <p class="lede">Pour la semaine ${RIVALRY_WEEK}, les archives proposent six duels chargés d'histoire. À la ligue de décider ; quoi qu'il arrive, Sleeper restera la source du calendrier réel.</p>
-        <div class="rivalry-hero-facts"><span>6 affiches</span><span>${totalMeetings} précédents</span><span>12 managers</span></div>
+        <p class="lede">Proposition communautaire de six affiches pour la semaine ${RIVALRY_WEEK}. Le statut Sleeper ci-dessous indique en premier ce que le calendrier officiel publie réellement.</p>
+        <div class="rivalry-hero-facts"><span>6 affiches proposées</span><span>${totalMeetings} précédents réguliers</span><span>12 managers</span></div>
       </div>
       <aside class="rivalry-week-mark" aria-label="Semaine proposée pour les rivalités">
         <span>Saison régulière</span>
@@ -1616,105 +1669,50 @@ async function renderRivalryWeek(data) {
       </aside>
     </div></section>
 
-    <section class="section rivalry-slate"><div class="shell">
-      <div class="section-head"><div><p class="eyebrow">La carte proposée</p><h2>Les six affiches.</h2></div><p>Bilans de saison régulière Yahoo 2019–2025${liveRivalryCount > 0 ? `, mis à jour avec les résultats Sleeper 2026 déjà joués (${liveRivalryCount}/6 rivalités concernées)` : ""}. Les résultats de playoffs sont volontairement affichés à part.</p></div>
-      <div class="rivalry-grid">${rivalries.map((rivalry, index) => `
-        <article class="rivalry-card">
-          <header><span>Proposition ${String(index + 1).padStart(2, "0")}</span><strong>${escapeHtml(rivalry.title)}</strong></header>
-          <div class="rivalry-contenders">
-            <div class="rivalry-manager rivalry-manager-a"><small>Manager</small><strong>${escapeHtml(rivalry.managerA)}</strong><span>${rivalry.winsA} victoire${rivalry.winsA > 1 ? "s" : ""}</span></div>
-            <div class="rivalry-score"><span>All-time</span><strong>${rivalry.winsA}<i>—</i>${rivalry.winsB}</strong><small>${rivalry.games} matchs</small></div>
-            <div class="rivalry-manager rivalry-manager-b"><small>Manager</small><strong>${escapeHtml(rivalry.managerB)}</strong><span>${rivalry.winsB} victoire${rivalry.winsB > 1 ? "s" : ""}</span></div>
-          </div>
-          <p class="rivalry-note">${escapeHtml(rivalry.note)}</p>
-          <div class="rivalry-form">
-            <span>5 derniers · vue ${escapeHtml(rivalry.managerA)}</span>
-            <div aria-label="Cinq derniers résultats de ${escapeHtml(rivalry.managerA)}">${rivalry.lastFive.map(game => `<b class="result-${game.resultA.toLocaleLowerCase()}" title="${game.year} S${game.week} · ${formatPoints(game.pointsA)}–${formatPoints(game.pointsB)}">${formLabel(game.resultA)}</b>`).join("")}</div>
-          </div>
-          <footer>
-            <div><span>Diff. points</span><strong>${pointDifference(rivalry)}</strong></div>
-            <div><span>Série</span><strong>${rivalry.streak ? `${escapeHtml(rivalry.streak.manager)} · ${rivalry.streak.games}` : "—"}</strong></div>
-            <div><span>Playoffs</span><strong>${playoffLabel(rivalry)}</strong></div>
-          </footer>
-        </article>`).join("")}</div>
-      <p class="note"><strong>Périmètre :</strong> les bilans couvrent la saison régulière — Yahoo 2019–2025, et Sleeper 2026 dès qu'un vrai matchup entre les deux managers a été publié. Aucun résultat n'est jamais deviné ni projeté à l'avance.</p>
+    <section class="section schedule-planner h2-status-section" id="rivalry-official-status"><div class="shell">
+      <div class="section-head">
+        <div><p class="eyebrow">Statut officiel · Sleeper Semaine ${RIVALRY_WEEK}</p><h2>La proposition face au calendrier réel.</h2></div>
+        <p>Le site lit l'API publique Sleeper sans jamais modifier le calendrier. La proposition S${RIVALRY_WEEK} ne devient jamais un résultat ni un calendrier appliqué d'office.</p>
+      </div>
+      <div class="h2-status-card h2-tone-${statusModel.tone}" aria-live="polite">
+        <div class="h2-status-top">
+          <span class="h2-status-pill h2-pill-${statusModel.tone}">${escapeHtml(statusModel.badge)}</span>
+          <strong class="h2-match-count">${escapeHtml(statusModel.matchCountLabel)}</strong>
+        </div>
+        <h3>${escapeHtml(statusModel.title)}</h3>
+        <p class="h2-status-synth">${escapeHtml(statusModel.synthesis)}</p>
+        <div class="h2-status-foot">
+          <span>${escapeHtml(statusModel.trackerNote)}</span>
+          <a class="source-link" href="/matchups/">Voir le Game Center ↗</a>
+        </div>
+      </div>
+      ${officialGridHtml}
     </div></section>
 
-    <section class="section schedule-planner"><div class="shell">
-      <div class="section-head"><div><p class="eyebrow">Sleeper · Semaine ${RIVALRY_WEEK}</p><h2>La proposition et le réel.</h2></div><p>Le site n'écrit jamais le calendrier. Il vérifie seulement ce que Sleeper publie et indique combien d'affiches correspondent à la proposition.</p></div>
-      <div class="rivalry-live-status" aria-live="polite">
-        <span id="rivalry-live-source">Vérification Sleeper…</span>
-        <strong id="rivalry-live-title">Lecture du calendrier</strong>
-        <p id="rivalry-live-copy">Connexion à l'API publique de la ligue.</p>
+    <section class="section rivalry-slate" id="rivalry-cards"><div class="shell">
+      <div class="section-head">
+        <div><p class="eyebrow">La carte proposée · 12 managers</p><h2>Les six affiches historiques.</h2></div>
+        <p>Ordre alphabétique par duo (sans classement). Saison régulière et playoffs restent séparés ; date et score des 5 derniers matchs sont lisibles directement.</p>
       </div>
-      <div class="schedule-grid" id="sleeper-rivalry-grid" aria-live="polite" hidden></div>
-      <p class="note"><strong>Source de vérité :</strong> l'API Sleeper est publique mais strictement en lecture seule. La proposition ne modifie donc aucun matchup et reste soumise au vote ou à l'accord du groupe.</p>
+      <div class="rivalry-grid">${cardsHtml}</div>
+      <p class="note"><strong>Périmètre :</strong> les bilans couvrent la saison régulière — Yahoo 2019–2025, et Sleeper 2026 dès qu'un vrai matchup entre les deux managers a été publié avec un score non nul. Aucun résultat n'est jamais deviné ni projeté à l'avance.</p>
     </div></section>
 
     <section class="section rivalry-method"><div class="shell">
-      <div class="section-head"><div><p class="eyebrow">La méthode</p><h2>Des chiffres, puis un choix.</h2></div><p>La fréquence seule favorise parfois un duel à sens unique. Cette proposition équilibre l'histoire, la compétitivité et les matchs qui comptaient vraiment.</p></div>
-      <div class="rivalry-criteria">${RIVALRY_CRITERIA.map((criterion, index) => `<article><span>0${index + 1} · ${escapeHtml(criterion.label)}</span><strong>${criterion.weight}%</strong><p>${escapeHtml(criterion.detail)}</p></article>`).join("")}</div>
-      <div class="rivalry-schedule">
-        <div><p class="eyebrow">Si le groupe valide</p><h3>La semaine 8 peut devenir officielle.</h3></div>
-        <ol><li>Valider le principe avec les membres.</li><li>Ouvrir <strong>Edit Schedule Matchups</strong> après la draft.</li><li>Reporter les six affiches proposées.</li></ol>
-        <a class="source-link" href="https://support.sleeper.com/en/articles/1955931-can-i-randomize-my-league-s-schedule" target="_blank" rel="noreferrer">Guide officiel Sleeper ↗</a>
-      </div>
-      <p class="note"><strong>Équité :</strong> si elle est adoptée, la Rivalry Week remplace une semaine normale ; elle ne crée pas un match supplémentaire.</p>
+      <details class="method-note h2-method-fold">
+        <summary>Méthode de sélection, critères pondérés et mise en place sur Sleeper</summary>
+        <div class="h2-method-body">
+          <p class="h2-method-intro">La fréquence seule favorise parfois un duel à sens unique. Cette proposition équilibre l'histoire, la compétitivité et les matchs qui comptaient vraiment.</p>
+          <div class="rivalry-criteria">${RIVALRY_CRITERIA.map((criterion, index) => `<article><span>0${index + 1} · ${escapeHtml(criterion.label)}</span><strong>${criterion.weight}%</strong><p>${escapeHtml(criterion.detail)}</p></article>`).join("")}</div>
+          <div class="rivalry-schedule">
+            <div><p class="eyebrow">Si le groupe valide</p><h3>La semaine ${RIVALRY_WEEK} peut devenir officielle.</h3></div>
+            <ol><li>Valider le principe avec les membres.</li><li>Ouvrir <strong>Edit Schedule Matchups</strong> après la draft.</li><li>Reporter les six affiches proposées.</li></ol>
+            <a class="source-link" href="https://support.sleeper.com/en/articles/1955931-can-i-randomize-my-league-s-schedule" target="_blank" rel="noreferrer">Guide officiel Sleeper ↗</a>
+          </div>
+          <p class="note"><strong>Équité :</strong> si elle est adoptée, la Rivalry Week remplace une semaine normale ; elle ne crée pas un match supplémentaire.</p>
+        </div>
+      </details>
     </div></section>`;
-
-  const liveSource = document.getElementById("rivalry-live-source");
-  const liveTitle = document.getElementById("rivalry-live-title");
-  const liveCopy = document.getElementById("rivalry-live-copy");
-  const sleeperGrid = document.getElementById("sleeper-rivalry-grid");
-
-  function pairKey(matchup) {
-    return [matchup.managerA, matchup.managerB].sort((a, b) => a.localeCompare(b, "fr")).join("::");
-  }
-
-  function scheduleCards(matchups) {
-    return matchups.map((matchup, index) => `<article class="schedule-match">
-      <span>Match ${String(index + 1).padStart(2, "0")}</span>
-      <div><strong>${escapeHtml(matchup.managerA)}</strong><i>VS</i><strong>${escapeHtml(matchup.managerB)}</strong></div>
-      ${matchup.pointsA || matchup.pointsB ? `<small>${formatPoints(matchup.pointsA)} — ${formatPoints(matchup.pointsB)}</small>` : ""}
-    </article>`).join("");
-  }
-
-  function showProposalStatus(reason) {
-    liveSource.textContent = reason;
-    liveSource.className = "schedule-source schedule-source-rivalry";
-    liveTitle.textContent = "Une proposition, pas une décision.";
-    liveCopy.textContent = "Aucun matchup n'a été modifié. Les six affiches ci-dessus restent une idée à soumettre au groupe.";
-    sleeperGrid.hidden = true;
-  }
-
-  async function showSleeperRivalryWeek() {
-    const league = sleeperContext.league;
-    if (!league || league.status === "pre_draft") {
-      showProposalStatus(league ? "Sleeper · pré-draft" : "Sleeper · API indisponible");
-      return;
-    }
-    try {
-      const rows = await loadSleeperResource(`/league/${SLEEPER_LEAGUE_ID}/matchups/${RIVALRY_WEEK}`);
-      const liveMatchups = buildSleeperWeek(rows, sleeperContext.rosters, sleeperContext.users);
-      if (liveMatchups.length !== 6) {
-        showProposalStatus("Sleeper · calendrier incomplet");
-        return;
-      }
-      const proposedKeys = new Set(rivalries.map(pairKey));
-      const matching = liveMatchups.filter(matchup => proposedKeys.has(pairKey(matchup))).length;
-      liveSource.textContent = "API Sleeper · calendrier publié";
-      liveSource.className = "schedule-source schedule-source-live";
-      liveTitle.textContent = `Semaine ${RIVALRY_WEEK} officielle : ${matching}/6 correspondances.`;
-      liveCopy.textContent = matching === 6
-        ? "La proposition Rivalry Week a été entièrement reprise dans Sleeper."
-        : "Voici les véritables affiches Sleeper ; elles restent prioritaires sur la proposition historique.";
-      sleeperGrid.innerHTML = scheduleCards(liveMatchups);
-      sleeperGrid.hidden = false;
-    } catch {
-      showProposalStatus("Sleeper · API indisponible");
-    }
-  }
-  await showSleeperRivalryWeek();
 }
 
 function buildFranchiseRecords(data, matchupArchive, playoffArchive) {
