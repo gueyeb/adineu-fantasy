@@ -39,3 +39,18 @@ test('moves show fallback claims once and retain injury alerts', () => {
   assert.match(html,/choisir un seul ajout/);
   assert.match(html,/Surveiller Love/);
 });
+
+test('F1: lineup comparison only with a real reading; move summary carries status, gain and cost', () => {
+  const p=player('p','Puka');
+  const base={week:14,roster:{starters:[{slot:'WR',player:p}],bench:[],ir:[]}};
+  assert.doesNotMatch(renderWeeklyRoster({...base,lineup:{optimal:{changes:[]}}}),/Changements de la semaine/,'no covered flag, no comparison');
+  assert.match(renderWeeklyRoster({...base,lineup:{optimal:{covered:false,changes:[]}}}),/non déterminés/);
+  assert.match(renderWeeklyRoster({...base,lineup:{optimal:{covered:true,gain:0,currentTotal:101.2,optimalTotal:101.2,changes:[],movementGroups:[]}}}),/Aucun changement/);
+  const html=renderWeeklyMoves({acquisitionPlan:{steps:[{playerId:'a',name:'A',recommendedAction:'CLAIM_IF_CHEAP',suggestedBid:7,netGainTotal:12.34,horizonWeeks:3,dropCandidate:{name:'Cut',sleeperId:'c'}},{playerId:'b',name:'B',recommendedAction:'ADD_NOW',netGainTotal:null,dropCandidate:{name:'Cut',sleeperId:'c'}}]}});
+  const [summaryA]=html.match(/<summary><strong>A<\/strong>[\s\S]*?<\/summary>/);
+  assert.match(summaryA,/Claim · 7 \$/);
+  assert.match(summaryA,/data-coach-decision-status/);
+  assert.match(summaryA,/Gain net \+12\.3 pts sur 3 sem/);
+  assert.match(html,/<summary><strong>B<\/strong>[\s\S]*?Gain net non déterminé/);
+  assert.match(html,/Alternatives sur la même coupe/);
+});

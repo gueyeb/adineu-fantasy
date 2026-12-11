@@ -11,7 +11,7 @@ ${formatSosHandoff(explorerContext)}` : text;
 import { renderCoachSos } from "./coach-sos-view.js?v=9ffe9f3221";
 import { addToWatchlist, buildWarRoom, formatClaimOrder, recordBids, removeFromWatchlist, watchIdsHeader, REASON_MAX } from "./war-room.js?v=e9eae48675";
 import { loadBidHistory, loadWatchlist, saveBidHistory, saveWatchlist, syncWarRoom } from "./war-room-store.js?v=679685c790";
-import { renderWeeklyRoster, renderWeeklyMoves } from "./coach-week-view.js?v=4b337cc646";
+import { renderWeeklyRoster, renderWeeklyMoves } from "./coach-week-view.js?v=a40de171d6";
 import { LEAGUE_METADATA_2026 } from "./league-settings.js?v=886f353394";
 import { formatAuction } from "./faab-auction.js?v=1eea51c520";
 import { REASON_MAX as JOURNAL_REASON_MAX, counterfactualType, describeCounterfactual, pointsUnit } from "./decision-log.js?v=aaee31cbab";
@@ -195,7 +195,7 @@ const PLAN_MOVE_LABEL = { EXECUTED: "exécuté dans Sleeper", ATTEMPTED: "claim 
 
 function renderPlanChoices(rows = []) {
   if (!rows.length) return "";
-  return `<h4>Recommandations du mardi — ton choix</h4>
+  return `<section class="journal-block journal-declared"><h4><span class="journal-tag">Déclaré</span> Recommandations du mardi : ton choix</h4>
     <p class="war-note">Un choix n’est pas un mouvement : l’état « exécuté » vient uniquement des transactions Sleeper.</p>
     <ol class="journal-list">${rows.map(row => `<li class="journal-entry">
       <div><b>S${row.week} · ${escapeHtml(row.name || `#${row.playerId}`)}</b> · ${row.action === "ADD_NOW" ? "ajout libre" : "claim"}${Number.isFinite(row.suggestedBid) ? ` ${row.suggestedBid} $` : ""}</div>
@@ -203,7 +203,7 @@ function renderPlanChoices(rows = []) {
       <form class="journal-reason" data-plan-id="${escapeHtml(row.planId)}" data-player-id="${escapeHtml(row.playerId)}">
         <select aria-label="Choix"><option value="">— choix —</option>${Object.entries(PLAN_CHOICE_LABEL).map(([value, label]) => `<option value="${value}"${row.choice === value ? " selected" : ""}>${label}</option>`).join("")}</select>
         <input type="text" maxlength="${JOURNAL_REASON_MAX}" value="${escapeHtml(row.reason || "")}" placeholder="Motif (optionnel)" aria-label="Motif du choix"><button class="coach-secondary" type="submit">Enregistrer</button></form>
-    </li>`).join("")}</ol>`;
+    </li>`).join("")}</ol></section>`;
 }
 
 /**
@@ -214,11 +214,11 @@ function renderCounterfactuals(rows = [], summary = null, planRows = []) {
   if (!rows.length) return "";
   const shown = new Set(planRows.filter(row => row.counterfactual).map(row => `${row.week}|${row.playerId}`));
   const extra = rows.filter(row => counterfactualType(row) !== "ADD" || !shown.has(`${row.week}|${row.added[0]?.id}`));
-  return `<h4>Recommandations non suivies — et si ?</h4>
+  return `<section class="journal-block journal-counterfactual"><h4><span class="journal-tag">Estimation</span> Recommandations non suivies : et si ?</h4>
     <p class="war-note">Estimation Adineu, pas un résultat Sleeper : le roster réel de chaque semaine, avec le joueur recommandé (et sa coupe quand le plan l’a enregistrée), la coupe refusée ou le trade proposé par le Coach (acceptation supposée), comparé en lineup optimale a posteriori sur 4 semaines. Un joueur resté au banc compte 0.${summary?.evaluated ? ` Total : ${signed(summary.lineupGain)} ${pointsUnit(summary.lineupGain)} sur ${summary.evaluated} recommandation(s) évaluée(s)` : ""}${summary?.notScorable ? ` · ${summary.notScorable} non évaluable(s)` : ""}${summary?.pending ? ` · ${summary.pending} en attente` : ""}.</p>
     ${extra.length ? `<ol class="journal-list">${extra.map(row => `<li class="journal-entry">
       <div>${counterfactualTitle(row)}</div>
-      <small>${escapeHtml(describeCounterfactual(row.outcome, counterfactualType(row)))}</small></li>`).join("")}</ol>` : ""}`;
+      <small>${escapeHtml(describeCounterfactual(row.outcome, counterfactualType(row)))}</small></li>`).join("")}</ol>` : ""}</section>`;
 }
 
 /** Heading of a counterfactual row: a skipped add, a planned cut kept, or the Coach trade not made. */
@@ -240,9 +240,10 @@ function renderJournal(data) {
   </li>`).join("");
   return `<p>${summary.moves ?? 0} mouvements · ${summary.claimsWon ?? 0} claims gagnés / ${summary.claimsLost ?? 0} perdus · ${summary.faabSpent ?? 0} $ dépensés · net des mouvements évalués ${signed(summary.netPointsFromMoves ?? 0)} ${pointsUnit(summary.netPointsFromMoves ?? 0)} (${summary.evaluatedMoves ?? 0}) · ${summary.lineupPointsLeft ?? "—"} ${Number.isFinite(summary.lineupPointsLeft) && pointsUnit(summary.lineupPointsLeft) === "pt" ? "pt laissé" : "pts laissés"} au banc sur ${summary.lineupWeeks ?? 0} semaines.</p>
     <p class="war-note">Net = points des joueurs ajoutés moins ceux des joueurs coupés, au barème de la ligue, sur 4 semaines à partir de la semaine du mouvement. Bilans à 2 et 4 semaines affichés seulement une fois la fenêtre terminée. Mis à jour chaque mardi.</p>
+    <section class="journal-block journal-observed"><h4><span class="journal-tag">Réel</span> Mouvements faits dans Sleeper</h4>
+    <ol class="journal-list">${rows || `<p class="coach-empty">Journal vide : la synchronisation du mardi le remplit.</p>`}</ol></section>
     ${renderPlanChoices(data.planChoices)}
-    ${renderCounterfactuals(data.counterfactuals, data.counterfactualSummary, data.planChoices)}
-    <ol class="journal-list">${rows || `<p class="coach-empty">Journal vide : la synchronisation du mardi le remplit.</p>`}</ol>`;
+    ${renderCounterfactuals(data.counterfactuals, data.counterfactualSummary, data.planChoices)}`;
 }
 
 async function loadJournal() {

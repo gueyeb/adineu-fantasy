@@ -2110,3 +2110,18 @@ table tbody tr.is-mine td:first-child { box-shadow: inset 3px 0 0 var(--grass); 
 @media (prefers-reduced-motion: reduce) {
   .sk { animation: none; }
 }
+
+/* ADIN-19 F1 — Coach: move summary facts and journal blocks (real / declared / estimate). */
+.coach-move summary .coach-move-facts { display: block; flex-basis: 100%; margin-top: 4px; font-size: .8rem; color: var(--muted); }
+.coach-move summary .coach-move-facts b { color: var(--ink); }
+.coach-move summary:has(.coach-move-facts) { flex-wrap: wrap; }
+.coach-move summary .coach-move-facts span { color: inherit; font-size: inherit; }
+.journal-block { margin: 18px 0; padding: 12px 14px; border: 1px solid var(--line); border-left-width: 4px; }
+.journal-block h4 { margin: 0 0 8px; }
+.journal-observed { border-left-color: var(--grass); }
+.journal-declared { border-left-color: #74b9ff; }
+.journal-counterfactual { border-left-color: var(--gold); border-style: dashed; border-left-style: solid; }
+.journal-tag { display: inline-block; margin-right: 6px; padding: 1px 6px; border: 1px solid currentColor; font-size: .68rem; letter-spacing: .06em; text-transform: uppercase; vertical-align: middle; }
+.journal-observed .journal-tag { color: var(--grass); }
+.journal-declared .journal-tag { color: #74b9ff; }
+.journal-counterfactual .journal-tag { color: var(--gold); }
