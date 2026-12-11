@@ -2111,6 +2111,103 @@ table tbody tr.is-mine td:first-child { box-shadow: inset 3px 0 0 var(--grass); 
   .sk { animation: none; }
 }
 
+/* ==========================================================================
+   LOT E1 — CLASSEMENTS : TABLE PRIMAIRE COMPACTE, FICHE ÉQUIPE & COURBE
+   ========================================================================== */
+.e1-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+  align-items: start;
+  gap: 20px;
+}
+.e1-primary-col, .e1-detail-col { min-width: 0; }
+.e1-primary-wrap { overflow-x: auto; }
+.e1-primary-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.e1-primary-table th, .e1-primary-table td { padding: 10px 12px; }
+.e1-primary-table td.rank { width: 48px; padding-right: 4px; }
+.e1-primary-table td.e1-team-cell { padding: 4px 8px; white-space: normal; }
+.e1-row-btn {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 4px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.e1-row-btn strong { display: block; font-size: 0.92rem; line-height: 1.2; }
+.e1-row-btn small { display: block; margin-top: 2px; color: var(--muted); font-size: 0.72rem; }
+.e1-row-btn:hover strong { color: var(--grass); }
+.e1-primary-table tr.is-selected td { background: rgba(184, 255, 61, 0.09); }
+.e1-primary-table tr.is-selected td:first-child { box-shadow: inset 4px 0 0 var(--grass); }
+
+.e1-focus-card {
+  display: grid;
+  gap: 16px;
+  padding: 20px;
+  border: 1px solid var(--grass);
+  border-top: 5px solid var(--grass);
+  background: var(--paper-soft);
+}
+.e1-focus-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 12px 18px; }
+.e1-focus-source { color: var(--muted); font-size: 0.68rem; font-weight: 700; }
+.e1-focus-title { margin: 8px 0 6px; font-size: clamp(1.3rem, 2.6vw, 1.85rem); line-height: 1.05; }
+.e1-focus-summary { margin: 0; color: var(--ink); font-size: 0.9rem; line-height: 1.5; max-width: 60ch; }
+.e1-focus-picker, .e1-chart-picker { display: grid; gap: 5px; min-width: 200px; }
+.e1-focus-picker span, .e1-chart-picker span { color: var(--muted); font-size: 0.64rem; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; }
+.e1-focus-picker select, .e1-chart-picker select {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 0;
+  background: var(--panel);
+  color: var(--ink);
+  font-size: 0.84rem;
+}
+.e1-focus-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1px;
+  border: 1px solid var(--line);
+  background: var(--line);
+}
+.e1-focus-metrics > div { padding: 12px 13px; background: var(--paper); min-width: 0; }
+.e1-focus-metrics span { display: block; color: var(--muted); font-size: 0.62rem; font-weight: 800; letter-spacing: 0.09em; text-transform: uppercase; }
+.e1-focus-metrics strong { display: block; margin-top: 6px; font-family: var(--display); font-size: 1.15rem; font-variant-numeric: tabular-nums; line-height: 1.05; }
+.e1-focus-metrics strong.positive { color: var(--grass); }
+.e1-focus-metrics strong.negative { color: var(--red); }
+.e1-focus-metrics small { display: block; margin-top: 4px; color: var(--muted); font-size: 0.7rem; }
+
+.e1-weekly-strip > span { display: block; margin-bottom: 8px; color: var(--muted); font-size: 0.64rem; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; }
+.e1-weekly-strip ol { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.e1-weekly-strip li { display: grid; justify-items: center; min-width: 42px; padding: 5px 6px; border: 1px solid var(--line); background: var(--paper); }
+.e1-weekly-strip small { color: var(--muted); font-size: 0.62rem; }
+.e1-weekly-strip strong { color: var(--grass); font-size: 0.82rem; font-variant-numeric: tabular-nums; }
+.e1-focus-actions { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+
+.e1-full-details { margin-top: 20px; }
+.e1-full-inner { margin-top: 12px; max-width: none !important; }
+
+.e1-chart-block { margin-top: 30px; }
+.e1-chart-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 12px 20px; margin-bottom: 12px; }
+.e1-chart-title { margin: 0; font-size: 1.25rem; }
+.e1-chart-meta { margin: 4px 0 0; color: var(--muted); font-size: 0.78rem; }
+.e1-chart-alt { margin-top: 12px; }
+.e1-chart-alt .table-wrap { margin-top: 10px; max-width: 100%; }
+
+@media (max-width: 960px) {
+  .e1-layout { grid-template-columns: 1fr; }
+}
+@media (max-width: 600px) {
+  .e1-primary-table th, .e1-primary-table td { padding: 8px 6px; font-size: 0.84rem; }
+  .e1-focus-card { padding: 14px; }
+  .e1-focus-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .e1-focus-picker, .e1-chart-picker { width: 100%; min-width: 0; }
+}
+
 /* ADIN-19 F1 — Coach: move summary facts and journal blocks (real / declared / estimate). */
 .coach-move summary .coach-move-facts { display: block; flex-basis: 100%; margin-top: 4px; font-size: .8rem; color: var(--muted); }
 .coach-move summary .coach-move-facts b { color: var(--ink); }

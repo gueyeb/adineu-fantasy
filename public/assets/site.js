@@ -1,6 +1,7 @@
 import { renderSosExplorer } from "./sos-explorer.js?v=a82891ac6f";
 import { renderDashboard } from "./public-week.js?v=e3a4bcfd7b";
-import { matchesSavedTeam } from "./team-preference.js?v=b80fa08465";
+import { loadSavedTeam, matchesSavedTeam } from "./team-preference.js?v=b80fa08465";
+import { buildStandingsViewModel, buildRankChartModel } from "./standings-view.js?v=27af934c80";
 import { buildSharedPlayoffContext } from "./playoff-context.js?v=f8c3def9a3";
 import { calculatePowerRankings, MINIMUM_COMPLETED_WEEKS, POWER_WEIGHTS } from "./power-rankings.js?v=b3edd84ff5";
 import {
@@ -485,30 +486,79 @@ function standingsExtraCells(extras, manager) {
   return luckCell + oddsCell + projectedCell;
 }
 
-const RANK_CHART_COLORS = ["#b8ff3d", "#ffb443", "#ff6b52", "#5cc8ff", "#c792ea", "#f78fb3", "#7bed9f", "#ffd166", "#70a1ff", "#ff9f43", "#1dd1a1", "#e0e0e0"];
+function svgRankMarker(marker, cx, cy, color, selected) {
+  const r = selected ? 5 : 3.6;
+  if (marker === "square") {
+    return `<rect x="${(cx - r).toFixed(1)}" y="${(cy - r).toFixed(1)}" width="${(r * 2).toFixed(1)}" height="${(r * 2).toFixed(1)}" fill="${color}" />`;
+  }
+  if (marker === "diamond") {
+    const pts = `${cx.toFixed(1)},${(cy - r * 1.25).toFixed(1)} ${(cx + r * 1.25).toFixed(1)},${cy.toFixed(1)} ${cx.toFixed(1)},${(cy + r * 1.25).toFixed(1)} ${(cx - r * 1.25).toFixed(1)},${cy.toFixed(1)}`;
+    return `<polygon points="${pts}" fill="${color}" />`;
+  }
+  if (marker === "triangle") {
+    const pts = `${cx.toFixed(1)},${(cy - r * 1.25).toFixed(1)} ${(cx + r * 1.2).toFixed(1)},${(cy + r).toFixed(1)} ${(cx - r * 1.2).toFixed(1)},${(cy + r).toFixed(1)}`;
+    return `<polygon points="${pts}" fill="${color}" />`;
+  }
+  return `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${r.toFixed(1)}" fill="${color}" />`;
+}
 
-/** Inline SVG "rank over time": rank 1 on top, one line per manager, highlight on hover/focus. */
-function rankHistoryChart(history) {
-  if (history.weeks.length < 2) return `<p class="note">Courbe du classement disponible après deux semaines complètes.</p>`;
-  const managers = history.series.length;
-  const width = Math.max(520, 90 * history.weeks.length);
-  const height = 40 + managers * 26;
-  const x = index => 60 + index * ((width - 120) / (history.weeks.length - 1));
-  const y = rank => 20 + (rank - 1) * ((height - 40) / Math.max(1, managers - 1));
-  const lines = history.series.map((entry, index) => {
-    const color = RANK_CHART_COLORS[index % RANK_CHART_COLORS.length];
+/** Inline SVG "rank over time": rank 1 on top, multi-channel encoding (dash + marker + color) + series picker. */
+function rankHistoryChart(history, selectedManager = null) {
+  const model = buildRankChartModel(history, selectedManager);
+  if (!model.ready) return `<p class="note">Courbe du classement disponible après deux semaines complètes.</p>`;
+  const managers = model.series.length;
+  const width = Math.max(520, 76 * model.weeks.length);
+  const height = 46 + managers * 26;
+  const x = index => 54 + index * ((width - 140) / (model.weeks.length - 1));
+  const y = rank => 22 + (rank - 1) * ((height - 46) / Math.max(1, managers - 1));
+  const grid = Array.from({ length: managers }, (_, i) => {
+    const yy = y(i + 1).toFixed(1);
+    const isCutoff = i + 1 === GENERAL_SETTINGS_2026.playoffTeams;
+    return `<line x1="48" y1="${yy}" x2="${(x(model.weeks.length - 1) + 6).toFixed(1)}" y2="${yy}" stroke="${isCutoff ? "rgba(255,180,67,0.45)" : "rgba(53,80,68,0.35)"}" stroke-dasharray="${isCutoff ? "5 4" : ""}" />`;
+  }).join("");
+  const lines = model.series.map(entry => {
     const points = entry.ranks.map((rank, i) => `${x(i).toFixed(1)},${y(rank).toFixed(1)}`).join(" ");
-    const last = entry.ranks.at(-1);
-    const label = managerLabel(describeIdentity({ account: entry.manager }));
-    return `<g class="rank-line" data-manager="${escapeHtml(entry.manager)}" tabindex="0" aria-label="${escapeHtml(label)} : rang ${entry.ranks.join(" → ")}">
-      <polyline points="${points}" fill="none" stroke="${color}" stroke-width="2.5" stroke-linejoin="round" />
-      ${entry.ranks.map((rank, i) => `<circle cx="${x(i).toFixed(1)}" cy="${y(rank).toFixed(1)}" r="3.5" fill="${color}"><title>${escapeHtml(label)} · S${history.weeks[i]} : ${rank}e</title></circle>`).join("")}
-      <text x="${(x(history.weeks.length - 1) + 8).toFixed(1)}" y="${(y(last) + 4).toFixed(1)}" fill="${color}" font-size="11">${escapeHtml(label)}</text>
+    const last = entry.lastRank;
+    const cls = ["rank-line", entry.selected ? "is-selected" : "", entry.dimmed ? "dimmed" : ""].filter(Boolean).join(" ");
+    return `<g class="${cls}" data-manager="${escapeHtml(entry.manager)}" role="button" tabindex="0" aria-pressed="${entry.selected}" aria-label="${escapeHtml(entry.textSummary)}">
+      <polyline points="${points}" fill="none" stroke="${entry.color}" stroke-width="${entry.selected ? 3.8 : 2.2}"${entry.dash ? ` stroke-dasharray="${entry.dash}"` : ""} stroke-linejoin="round" />
+      ${entry.ranks.map((rank, i) => `<g>${svgRankMarker(entry.marker, x(i), y(rank), entry.color, entry.selected)}<title>${escapeHtml(entry.label)} · S${model.weeks[i]} : ${rank}e</title></g>`).join("")}
+      <text x="${(x(model.weeks.length - 1) + 10).toFixed(1)}" y="${(y(last) + 4).toFixed(1)}" fill="${entry.color}" font-size="${entry.selected ? 12 : 11}" font-weight="${entry.selected ? 800 : 600}">${escapeHtml(entry.label)} (#${last})</text>
     </g>`;
   }).join("");
-  const axis = history.weeks.map((week, i) => `<text x="${x(i).toFixed(1)}" y="${height - 2}" text-anchor="middle" fill="var(--muted)" font-size="11">S${week}</text>`).join("")
-    + Array.from({ length: managers }, (_, i) => `<text x="30" y="${(y(i + 1) + 4).toFixed(1)}" text-anchor="end" fill="var(--muted)" font-size="11">${i + 1}</text>`).join("");
-  return `<div class="rank-chart-wrap"><svg class="rank-chart" viewBox="0 0 ${width + 60} ${height + 10}" width="${width + 60}" height="${height + 10}" role="img" aria-label="Évolution du classement semaine par semaine">${axis}${lines}</svg></div>`;
+  const axis = model.weeks.map((week, i) => `<text x="${x(i).toFixed(1)}" y="${height - 4}" text-anchor="middle" fill="var(--muted)" font-size="11">S${week}</text>`).join("")
+    + Array.from({ length: managers }, (_, i) => `<text x="38" y="${(y(i + 1) + 4).toFixed(1)}" text-anchor="end" fill="var(--muted)" font-size="11">${i + 1}</text>`).join("");
+  const firstWeek = model.weeks[0];
+  const lastWeek = model.weeks.at(-1);
+  const selectOptions = model.series
+    .map(entry => `<option value="${escapeHtml(entry.manager)}"${entry.manager === model.selectedManager ? " selected" : ""}>${escapeHtml(entry.label)} (#${entry.lastRank})</option>`)
+    .join("");
+  const altRows = model.series.map(entry => `<tr><th scope="row">${escapeHtml(entry.label)}</th>${entry.ranks.map(rank => `<td class="num">${rank}</td>`).join("")}</tr>`).join("");
+  return `<div class="e1-chart-block">
+    <div class="e1-chart-head">
+      <div>
+        <h3 class="e1-chart-title">Évolution du classement · S${firstWeek} à S${lastWeek}</h3>
+        <p class="e1-chart-meta">Saison ${CURRENT_SEASON} · unité : rang (1er en haut, ligne pointillée = seuil Top 8) · source : Sleeper</p>
+      </div>
+      <label class="e1-chart-picker" for="standings-chart-select">
+        <span>Série mise en avant</span>
+        <select id="standings-chart-select">
+          <option value="">Toutes les équipes (${managers})</option>
+          ${selectOptions}
+        </select>
+      </label>
+    </div>
+    <div class="rank-chart-wrap" tabindex="0" role="region" aria-label="Graphique d'évolution du classement S${firstWeek} à S${lastWeek}">
+      <svg class="rank-chart" viewBox="0 0 ${width + 78} ${height + 10}" width="${width + 78}" height="${height + 10}" role="img" aria-label="Évolution du classement semaine par semaine de S${firstWeek} à S${lastWeek}">
+        <desc>Rang de chaque équipe par semaine complète (1er en haut). Chaque série associe couleur, style de trait et forme de marqueur.</desc>
+        ${grid}${axis}${lines}
+      </svg>
+    </div>
+    <details class="method-note e1-chart-alt">
+      <summary>Lire tous les rangs semaine par semaine (tableau accessible)</summary>
+      <div class="table-wrap"><table><thead><tr><th>Manager</th>${model.weeks.map(w => `<th class="num">S${w}</th>`).join("")}</tr></thead><tbody>${altRows}</tbody></table></div>
+    </details>
+  </div>`;
 }
 
 function pageHero(eyebrow, title, lede, stamp) {
@@ -586,9 +636,91 @@ async function renderHome(data) {
   void renderDashboard(document.getElementById("dashboard-root"), data);
 }
 
+function renderStandingsFocusCard(vm, selectedKey) {
+  const item = vm.items.find(entry => entry.key === selectedKey) || vm.items[0];
+  if (!item) return "";
+  const formatSigned = (value, digits = 1) => {
+    if (value === null || value === undefined) return "—";
+    const sign = value > 0 ? "+" : value < 0 ? "−" : "";
+    return `${sign}${Math.abs(value).toLocaleString("fr-FR", { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
+  };
+  const teamLink = vm.isLive && item.account
+    ? `<a class="dash-pill dash-pill-primary" href="/teams/?team=${encodeURIComponent(item.account)}">Dossier & calendrier →</a>`
+    : `<a class="dash-pill" href="/franchises/?manager=${encodeURIComponent(item.manager)}">Dossier franchise →</a>`;
+  const zoneBadge = vm.isLive
+    ? `<span class="dash-badge ${item.inTopEight ? "dash-badge-grass" : "dash-badge-gold"}">${item.inTopEight ? "Dans les huit aujourd’hui" : "Hors des huit aujourd’hui"}</span>`
+    : item.isChampion
+      ? `<span class="dash-badge dash-badge-gold">Champion ${vm.seasonYear}</span>`
+      : `<span class="dash-badge">Archive ${vm.seasonYear}</span>`;
+  const weeklyHtml = item.weeklyRanks.length
+    ? `<div class="e1-weekly-strip" aria-label="Rangs semaine par semaine de ${escapeHtml(item.team)}">
+        <span>Rangs par semaine</span>
+        <ol>${item.weeklyRanks.map(step => `<li><small>S${step.week}</small><strong>#${step.rank}</strong></li>`).join("")}</ol>
+      </div>`
+    : "";
+  const extraMetrics = vm.isLive
+    ? `<div><span>Luck (all-play)</span><strong class="${item.luck > 0 ? "positive" : item.luck < 0 ? "negative" : ""}">${item.luck !== null ? formatSigned(item.luck, 1) : "—"}</strong><small>Victoires réelles − attendues</small></div>
+       <div><span>Playoffs · Adineu</span><strong>${item.odds !== null ? `${Math.round(item.odds * 100)} %` : vm.oddsStatus === "loading" ? "Calcul…" : "—"}</strong><small>Estimation simulée (pas Sleeper)</small></div>
+       <div><span>Bilan projeté · S14</span><strong>${escapeHtml(item.projectedLabel)}</strong><small>Moyenne simulée Adineu</small></div>`
+    : "";
+  return `<section class="e1-focus-card" aria-label="Détail de l'équipe sélectionnée">
+    <div class="e1-focus-top">
+      <div>
+        <div class="dash-spotlight-badges">${zoneBadge}<span class="e1-focus-source">Source : ${vm.isLive ? "Sleeper (résultats) + Adineu (estimations)" : "Archive Yahoo"}</span></div>
+        <h3 class="e1-focus-title">#${item.rank} · ${escapeHtml(item.team)}</h3>
+        <p class="e1-focus-summary">${escapeHtml(item.summary)}</p>
+      </div>
+      <label class="e1-focus-picker" for="standings-focus-team">
+        <span>Équipe inspectée</span>
+        <select id="standings-focus-team">${vm.items.map(entry => `<option value="${escapeHtml(entry.key)}"${entry.key === item.key ? " selected" : ""}>#${entry.rank} · ${escapeHtml(entry.team)} (${escapeHtml(entry.record)})</option>`).join("")}</select>
+      </label>
+    </div>
+    <div class="e1-focus-metrics">
+      <div><span>Bilan · ${vm.isLive ? "Sleeper" : "Yahoo"}</span><strong>${escapeHtml(item.record)}</strong><small>${escapeHtml(item.manager)}</small></div>
+      <div><span>Points marqués (PF)</span><strong>${item.pf !== null ? formatPoints(item.pf, 2) : "—"}</strong><small>PA : ${item.pa !== null ? formatPoints(item.pa, 2) : "—"}</small></div>
+      <div><span>Différentiel PF−PA</span><strong class="${item.diff > 0 ? "positive" : item.diff < 0 ? "negative" : ""}">${item.diff !== null ? formatSigned(item.diff, 2) : "—"}</strong><small>Écart cumulé en points</small></div>
+      ${extraMetrics}
+    </div>
+    ${weeklyHtml}
+    <div class="e1-focus-actions">
+      ${teamLink}
+      ${vm.isLive ? `<a class="dash-pill" href="/power-rankings/">Power & Course aux playoffs →</a>` : `<a class="dash-pill" href="/history/">Chronologie des saisons →</a>`}
+    </div>
+  </section>`;
+}
+
+function renderStandingsPrimaryTable(vm, selectedKey) {
+  if (!vm.items.length) {
+    return `<div class="state"><strong>Pas encore de classement</strong>Les données apparaîtront dès le début de la saison.</div>`;
+  }
+  return `<div class="table-wrap e1-primary-wrap">
+    <table class="e1-primary-table">
+      <thead><tr><th>Rang</th><th>Équipe</th><th class="num">Bilan</th><th class="num">PF</th></tr></thead>
+      <tbody>${vm.items.map((item, index) => {
+        const cutRow = vm.isLive && index === vm.playoffSpots
+          ? `<tr class="dash-cutline-row"><td colspan="4"><span>Seuil Top ${vm.playoffSpots} · dans les huit aujourd’hui</span></td></tr>`
+          : "";
+        const selected = item.key === selectedKey;
+        const rowClass = [item.isChampion ? "champion-row" : "", selected ? "is-selected is-mine" : ""].filter(Boolean).join(" ");
+        return `${cutRow}<tr class="${rowClass}" data-standings-key="${escapeHtml(item.key)}">
+          <td class="rank">#${item.rank}</td>
+          <td class="e1-team-cell">
+            <button type="button" class="e1-row-btn" data-select-team="${escapeHtml(item.key)}" aria-pressed="${selected}">
+              <strong>${escapeHtml(item.team)}</strong>
+              <small>${escapeHtml(item.manager)}</small>
+            </button>
+          </td>
+          <td class="num">${escapeHtml(item.record)}</td>
+          <td class="num">${item.pf !== null ? formatPoints(item.pf, 2) : "—"}</td>
+        </tr>`;
+      }).join("")}</tbody>
+    </table>
+  </div>`;
+}
+
 async function renderStandings(data) {
   const options = [CURRENT_SEASON, ...data.seasons.map(season => season.year)];
-  document.getElementById("app").innerHTML = `${pageHero("Classements", "La table ne <em>ment pas.</em>", "Suivez la saison Sleeper en direct ou remontez les classements finaux des années Yahoo.", { label: "Saison active", value: "2026", note: "Source · Sleeper" })}
+  document.getElementById("app").innerHTML = `${pageHero("Classements", "La table ne <em>ment pas.</em>", "Résultats officiels au premier niveau ; sélectionnez une équipe pour ouvrir ses compléments (PA, Luck, estimations) et sa trajectoire.", { label: "Saison active", value: "2026", note: "Source · Sleeper" })}
     <section class="section"><div class="shell">
       <div class="toolbar">
         <label for="season-select">Saison <select id="season-select">${options.map(year => `<option value="${year}">${year}</option>`).join("")}</select></label>
@@ -600,8 +732,10 @@ async function renderStandings(data) {
   const select = document.getElementById("season-select");
   const content = document.getElementById("standings-content");
   const source = document.getElementById("source-link");
+  let seasonRequestId = 0;
 
   async function showSeason(year) {
+    const requestId = ++seasonRequestId;
     content.innerHTML = tableSkeleton(8);
     if (year === CURRENT_SEASON) {
       source.href = "https://sleeper.com/";
@@ -614,29 +748,86 @@ async function renderStandings(data) {
           loadSleeperMatchups(),
           loadSeasonSyncedAt()
         ]);
+        if (requestId !== seasonRequestId) return;
         const expectedManagers = [...new Set(rows.map(row => row.owner_name).filter(Boolean))];
         const currentWeek = league.status === "in_season" && nflState.season_type === "regular" ? Number(nflState.week) : null;
         const luck = calculateLuck(matchupRows, { currentWeek, expectedManagers });
         const history = calculateRankHistory(matchupRows, { currentWeek, expectedManagers });
         const power = calculatePowerRankings(matchupRows, { currentWeek, expectedManagers });
         const extras = { luck: new Map(luck.records.map(record => [record.manager, record.luck])), odds: new Map(), projectedRecords: new Map() };
-        content.innerHTML = `${syncFreshness(syncedAt)}${standingsTable(rows, true, extras)}
-          <p class="note"><strong>Luck</strong> = victoires réelles − victoires attendues si tu avais affronté les 11 autres chaque semaine (all-play). Positif = chanceux. ${luck.ready ? "" : "Disponible après deux semaines complètes pour les 12 équipes."} <strong>Playoffs</strong> = estimation Adineu (simulation), jamais une donnée officielle Sleeper. <strong>Bilan projeté</strong> = moyenne V–D (–N si nécessaire) à S14, bilan actuel inclus.</p>
-          <h3 style="margin:28px 0 8px;">Évolution du classement</h3>
-          ${rankHistoryChart(history)}`;
-        bindRankChart(content);
-        enhanceResponsiveTables(content);
+        const savedTeam = loadSavedTeam();
+        const savedMatch = rows.find(row => matchesSavedTeam({ teamName: row.team_name, account: row.owner_name }, savedTeam));
+        let selectedKey = savedMatch?.owner_name || rows[0]?.owner_name || "";
+        let chartSelectedManager = savedMatch?.owner_name || null;
+        let oddsStatus = power.ready ? "loading" : "unavailable";
+
+        const paintLive = () => {
+          if (requestId !== seasonRequestId) return;
+          const fullOpen = content.querySelector(".e1-full-details")?.open ?? false;
+          const altOpen = content.querySelector(".e1-chart-alt")?.open ?? false;
+          const vm = buildStandingsViewModel(rows, { isLive: true, seasonYear: CURRENT_SEASON, extras, history, oddsStatus });
+          content.innerHTML = `${syncFreshness(syncedAt)}
+            <div class="e1-layout">
+              <div class="e1-primary-col">
+                ${renderStandingsPrimaryTable(vm, selectedKey)}
+              </div>
+              <div class="e1-detail-col">
+                ${renderStandingsFocusCard(vm, selectedKey)}
+              </div>
+            </div>
+            <details class="method-note e1-full-details"${fullOpen ? " open" : ""}>
+              <summary>Voir le tableau complet (PA, Luck, Playoffs estimés, Bilan projeté)</summary>
+              <div class="e1-full-inner">
+                ${standingsTable(rows, true, extras)}
+                <p class="note"><strong>Luck</strong> = victoires réelles − victoires attendues (all-play). ${luck.ready ? "" : "Disponible après deux semaines complètes pour les 12 équipes."} <strong>Playoffs</strong> et <strong>Bilan projeté</strong> = estimations simulées Adineu (S14), distinctes des données officielles Sleeper.</p>
+              </div>
+            </details>
+            ${rankHistoryChart(history, chartSelectedManager)}`;
+          if (altOpen) content.querySelector(".e1-chart-alt")?.setAttribute("open", "");
+          enhanceResponsiveTables(content);
+
+          const syncSelection = (nextKey, { updateChart = true } = {}) => {
+            selectedKey = nextKey;
+            if (updateChart) chartSelectedManager = nextKey || null;
+            paintLive();
+          };
+          content.querySelectorAll("[data-select-team]").forEach(btn => {
+            btn.addEventListener("click", () => syncSelection(btn.dataset.selectTeam));
+          });
+          content.querySelector("#standings-focus-team")?.addEventListener("change", event => {
+            syncSelection(event.target.value);
+          });
+          content.querySelector("#standings-chart-select")?.addEventListener("change", event => {
+            chartSelectedManager = event.target.value || null;
+            if (chartSelectedManager) selectedKey = chartSelectedManager;
+            paintLive();
+          });
+          bindRankChart(content, {
+            pinnedManager: chartSelectedManager,
+            onSelect: manager => {
+              chartSelectedManager = chartSelectedManager === manager ? null : manager;
+              if (chartSelectedManager) selectedKey = chartSelectedManager;
+              paintLive();
+            }
+          });
+        };
+
+        paintLive();
         // Playoff odds are the slow part (future projections + simulations): filled in afterwards.
         const { playoffProbabilities } = await computeLivePlayoffOdds(matchupRows, { ready: power.ready, currentWeek, expectedManagers });
-        if (playoffProbabilities && select.value === String(CURRENT_SEASON)) {
+        if (requestId !== seasonRequestId) return;
+        if (playoffProbabilities) {
           for (const row of playoffProbabilities.probabilities) {
             extras.odds.set(row.manager, row.probability);
             extras.projectedRecords.set(row.manager, row.projectedRecord);
           }
-          content.querySelector(".table-wrap").outerHTML = standingsTable(rows, true, extras);
-          enhanceResponsiveTables(content);
+          oddsStatus = "ready";
+        } else {
+          oddsStatus = "unavailable";
         }
+        paintLive();
       } catch (error) {
+        if (requestId !== seasonRequestId) return;
         content.innerHTML = `<div class="state"><strong>Connexion live indisponible</strong>${escapeHtml(error.message)}</div>`;
       }
       return;
@@ -644,24 +835,59 @@ async function renderStandings(data) {
     const season = data.seasons.find(item => item.year === year);
     source.href = yahooUrl(season);
     source.textContent = "Archive Yahoo ↗";
-    content.innerHTML = standingsTable(season.teams);
-    enhanceResponsiveTables(content);
+    let selectedKey = season.teams[0]?.team || "";
+    const paintArchive = () => {
+      if (requestId !== seasonRequestId) return;
+      const fullOpen = content.querySelector(".e1-full-details")?.open ?? false;
+      const vm = buildStandingsViewModel(season.teams, { isLive: false, seasonYear: year });
+      content.innerHTML = `<div class="e1-layout">
+          <div class="e1-primary-col">${renderStandingsPrimaryTable(vm, selectedKey)}</div>
+          <div class="e1-detail-col">${renderStandingsFocusCard(vm, selectedKey)}</div>
+        </div>
+        <details class="method-note e1-full-details"${fullOpen ? " open" : ""}>
+          <summary>Voir le tableau complet de la saison ${year} (V, D, N, PF, PA)</summary>
+          <div class="e1-full-inner">${standingsTable(season.teams)}</div>
+        </details>`;
+      enhanceResponsiveTables(content);
+      content.querySelectorAll("[data-select-team]").forEach(btn => {
+        btn.addEventListener("click", () => { selectedKey = btn.dataset.selectTeam; paintArchive(); });
+      });
+      content.querySelector("#standings-focus-team")?.addEventListener("change", event => {
+        selectedKey = event.target.value;
+        paintArchive();
+      });
+    };
+    paintArchive();
   }
 
   select.addEventListener("change", () => showSeason(Number(select.value)));
   await showSeason(CURRENT_SEASON);
 }
 
-function bindRankChart(root) {
+function bindRankChart(root, { pinnedManager = null, onSelect = null } = {}) {
   const chart = root.querySelector(".rank-chart");
   if (!chart) return;
   const lines = [...chart.querySelectorAll(".rank-line")];
-  const highlight = manager => lines.forEach(line => line.classList.toggle("dimmed", Boolean(manager) && line.dataset.manager !== manager));
+  const applyHighlight = manager => {
+    const active = manager ?? pinnedManager;
+    lines.forEach(line => {
+      const isMatch = Boolean(active) && line.dataset.manager === active;
+      line.classList.toggle("dimmed", Boolean(active) && !isMatch);
+      line.classList.toggle("is-selected", isMatch);
+    });
+  };
   for (const line of lines) {
-    line.addEventListener("mouseenter", () => highlight(line.dataset.manager));
-    line.addEventListener("focus", () => highlight(line.dataset.manager));
-    line.addEventListener("mouseleave", () => highlight(null));
-    line.addEventListener("blur", () => highlight(null));
+    line.addEventListener("mouseenter", () => applyHighlight(line.dataset.manager));
+    line.addEventListener("focus", () => applyHighlight(line.dataset.manager));
+    line.addEventListener("mouseleave", () => applyHighlight(null));
+    line.addEventListener("blur", () => applyHighlight(null));
+    line.addEventListener("click", () => onSelect?.(line.dataset.manager));
+    line.addEventListener("keydown", event => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        onSelect?.(line.dataset.manager);
+      }
+    });
   }
 }
 
