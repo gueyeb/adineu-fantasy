@@ -26,14 +26,17 @@ export function buildPowerSectionModel(result) {
   }
   const rows = (result.rankings || []).map(row => {
     const identity = describeIdentity({ account: row.manager, teamName: row.team });
-    const score = Number(row.powerScore);
+    const rawScore = row.powerScore;
+    const score = rawScore === null || rawScore === undefined || rawScore === "" ? NaN : Number(rawScore);
+    const hasScore = Number.isFinite(score);
     return {
       rank: row.rank,
       managerKey: row.manager,
       manager: managerLabel(identity),
       team: teamLabel(identity),
-      powerScore: Number.isFinite(score) ? score : 0,
-      barPct: Number.isFinite(score) ? clamp(score, 0, 100) : 0,
+      powerScore: hasScore ? score : null,
+      powerScoreLabel: hasScore ? fmt(score, 1) : "n/d",
+      barPct: hasScore ? clamp(score, 0, 100) : null,
       record: `${row.wins}–${row.losses}${row.ties ? `–${row.ties}` : ""}`,
       ppg: Number(row.pointsPerGame),
       recentMargin: Number(row.recentMargin),
@@ -80,13 +83,17 @@ export function buildProbabilitySectionModel(playoffProbabilities, teamByManager
   const rows = (playoffProbabilities.probabilities || []).map(row => {
     const teamName = teamByManager.get(row.manager) ?? null;
     const identity = describeIdentity({ account: row.manager, teamName });
-    const pct = Math.round(Number(row.probability ?? 0) * 100);
+    const rawProb = row.probability;
+    const probNum = rawProb === null || rawProb === undefined || rawProb === "" ? NaN : Number(rawProb);
+    const hasProb = Number.isFinite(probNum);
+    const pct = hasProb ? clamp(Math.round(probNum * 100), 0, 100) : null;
     return {
       managerKey: row.manager,
       manager: managerLabel(identity),
       team: teamLabel(identity),
       currentRecord: `${row.currentRecord.wins}–${row.currentRecord.losses}${row.currentRecord.ties ? `–${row.currentRecord.ties}` : ""}`,
-      probabilityPct: clamp(pct, 0, 100),
+      probabilityPct: pct,
+      probabilityLabel: pct !== null ? `${pct} %` : "n/d",
       projectedLabel: formatProjectedRecord(row.projectedRecord),
       coveragePct: row.coveragePct ?? null
     };
@@ -112,17 +119,22 @@ export function buildPowerSynthesis({ powerModel, raceModel, probModel, focusMan
   const raceRow = raceModel.ready ? raceModel.rows.find(r => r.managerKey === powerRow.managerKey) : null;
   const probRow = probModel.ready ? probModel.rows.find(r => r.managerKey === powerRow.managerKey) : null;
   const parts = [
-    `${powerRow.team} (${powerRow.manager}) occupe le rang Power #${powerRow.rank} (${fmt(powerRow.powerScore, 1)}/100)`
+    `${powerRow.team} (${powerRow.manager}) occupe le rang Power #${powerRow.rank} (${powerRow.powerScore !== null ? `${powerRow.powerScoreLabel}/100` : "n/d"})`
   ];
   if (raceRow) {
+    const gbFormatted = fmt(raceRow.gamesBack, raceRow.gamesBack % 1 === 0 ? 0 : 1);
     parts.push(
       raceRow.inPlayoffs
         ? `est #${raceRow.seed} (${raceRow.statusLabel.toLowerCase()})`
-        : `est #${raceRow.seed} (${raceRow.statusLabel.toLowerCase()}, ${raceRow.gamesBack} match${raceRow.gamesBack > 1 ? "s" : ""} de retard sur la ${raceModel.playoffSpots}e place)`
+        : `est #${raceRow.seed} (${raceRow.statusLabel.toLowerCase()}, ${gbFormatted} match${raceRow.gamesBack >= 2 ? "s" : ""} de retard sur la ${raceModel.playoffSpots}e place)`
     );
   }
   if (probRow) {
-    parts.push(`avec ${probRow.probabilityPct} % estimés en simulation Adineu (bilan projeté ${probRow.projectedLabel})`);
+    parts.push(
+      probRow.probabilityPct !== null
+        ? `avec ${probRow.probabilityPct} % estimés en simulation Adineu (bilan projeté ${probRow.projectedLabel})`
+        : `probabilité simulée n/d (bilan projeté ${probRow.projectedLabel})`
+    );
   } else {
     parts.push("la simulation de qualification étant séparément indisponible");
   }

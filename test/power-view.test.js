@@ -70,3 +70,45 @@ test("power, race and simulation stay strictly separate and handle unavailable s
   const synthReady = buildPowerSynthesis({ powerModel, raceModel, probModel: probReady, focusManagerKey: "t0z" });
   assert.match(synthReady.text, /34 % estimés en simulation Adineu/);
 });
+
+test("E2: half-game deficit uses French comma and missing powerScore or probability renders n/d (never 0)", () => {
+  const powerModel = buildPowerSectionModel({
+    ready: true,
+    completedWeeks: [1, 2, 3],
+    rankings: [
+      { rank: 10, manager: "t0z", team: "Boukki", powerScore: null, wins: 1, losses: 2, ties: 0, pointsPerGame: 110.2, recentMargin: -5.4 }
+    ]
+  });
+  assert.equal(powerModel.rows[0].powerScore, null);
+  assert.equal(powerModel.rows[0].powerScoreLabel, "n/d");
+  assert.equal(powerModel.rows[0].barPct, null);
+
+  const raceModel = buildRaceSectionModel({
+    ready: true,
+    playoffSpots: 8,
+    teamCount: 12,
+    standings: [
+      { seed: 10, manager: "t0z", team: "Boukki", wins: 1, losses: 2, ties: 0, pointsFor: 330.6, gamesBack: 1.5, inPlayoffs: false }
+    ]
+  });
+
+  const probModel = buildProbabilitySectionModel({
+    ready: true,
+    simulations: 5000,
+    seed: 1,
+    modelDate: "2026-12-10T00:00:00Z",
+    probabilities: [
+      { manager: "t0z", currentRecord: { wins: 1, losses: 2, ties: 0 }, probability: null, projectedRecord: { wins: 5.5, losses: 8.5, ties: 0 }, coveragePct: null }
+    ]
+  }, new Map([["t0z", "Boukki"]]));
+
+  assert.equal(probModel.rows[0].probabilityPct, null);
+  assert.equal(probModel.rows[0].probabilityLabel, "n/d");
+
+  const synth = buildPowerSynthesis({ powerModel, raceModel, probModel, focusManagerKey: "t0z" });
+  assert.match(synth.text, /1,5 match de retard/);
+  assert.doesNotMatch(synth.text, /1\.5/);
+  assert.match(synth.text, /\(n\/d\)/);
+  assert.match(synth.text, /probabilité simulée n\/d/);
+  assert.doesNotMatch(synth.text, /0 %/);
+});

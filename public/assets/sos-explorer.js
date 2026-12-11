@@ -265,7 +265,7 @@ export async function renderSosExplorer(app) {
       ? `Filtres avancés · ${active} actif${active > 1 ? 's' : ''} (difficulté, couverture, semaine)`
       : 'Filtres avancés (difficulté, couverture, semaine)';
   }
-  function draw() {
+  function draw(focusTarget = null) {
     syncFilterSummary();
     if (evaluation) {
       el('results').innerHTML = renderSosEvaluation(evaluation, {
@@ -335,9 +335,12 @@ export async function renderSosExplorer(app) {
       btn.addEventListener('click', () => {
         const picked = btn.dataset.sosPick;
         el('team').value = el('team').value === picked ? '' : picked;
-        draw();
+        draw({ pick: picked });
       });
     });
+    if (focusTarget?.pick) {
+      el('results').querySelector(`[data-sos-pick="${CSS.escape(focusTarget.pick)}"]`)?.focus({ preventScroll: true });
+    }
   }
   async function load() {
     const request = ++requestNumber;

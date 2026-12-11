@@ -1,4 +1,4 @@
-import { renderSosExplorer } from "./sos-explorer.js?v=daa03e9336";
+import { renderSosExplorer } from "./sos-explorer.js?v=a83b6635eb";
 import { renderDashboard } from "./public-week.js?v=e65d56bcf5";
 import { loadSavedTeam, matchesSavedTeam } from "./team-preference.js?v=b80fa08465";
 import { buildStandingsViewModel, buildRankChartModel } from "./standings-view.js?v=27af934c80";
@@ -13,7 +13,7 @@ import {
   buildRaceSectionModel,
   buildProbabilitySectionModel,
   buildPowerSynthesis
-} from "./power-view.js?v=93c310bcb4";
+} from "./power-view.js?v=687d9855e0";
 import { buildSharedPlayoffContext } from "./playoff-context.js?v=f8c3def9a3";
 import { calculatePowerRankings, MINIMUM_COMPLETED_WEEKS, POWER_WEIGHTS } from "./power-rankings.js?v=b3edd84ff5";
 import {
@@ -774,8 +774,30 @@ async function renderStandings(data) {
         let chartSelectedManager = savedMatch?.owner_name || null;
         let oddsStatus = power.ready ? "loading" : "unavailable";
 
-        const paintLive = () => {
+        const captureStandingsFocus = () => {
+          const active = document.activeElement;
+          if (!active || !content.contains(active)) return null;
+          if (active.id === "standings-focus-team" || active.id === "standings-chart-select") return { kind: "select", id: active.id };
+          if (active.dataset?.selectTeam) return { kind: "row", key: active.dataset.selectTeam };
+          if (active.classList?.contains("rank-line") && active.dataset?.manager) return { kind: "line", manager: active.dataset.manager };
+          if (active.matches(".e1-full-details > summary")) return { kind: "selector", selector: ".e1-full-details > summary" };
+          if (active.matches(".e1-chart-alt > summary")) return { kind: "selector", selector: ".e1-chart-alt > summary" };
+          return null;
+        };
+
+        const restoreStandingsFocus = target => {
+          if (!target) return;
+          let node = null;
+          if (target.kind === "select") node = content.querySelector(`#${CSS.escape(target.id)}`);
+          else if (target.kind === "row") node = content.querySelector(`[data-select-team="${CSS.escape(target.key)}"]`);
+          else if (target.kind === "line") node = content.querySelector(`.rank-line[data-manager="${CSS.escape(target.manager)}"]`);
+          else if (target.kind === "selector") node = content.querySelector(target.selector);
+          node?.focus({ preventScroll: true });
+        };
+
+        const paintLive = (focusTarget = null) => {
           if (requestId !== seasonRequestId) return;
+          const nextFocus = focusTarget ?? captureStandingsFocus();
           const fullOpen = content.querySelector(".e1-full-details")?.open ?? false;
           const altOpen = content.querySelector(".e1-chart-alt")?.open ?? false;
           const vm = buildStandingsViewModel(rows, { isLive: true, seasonYear: CURRENT_SEASON, extras, history, oddsStatus });
@@ -799,30 +821,35 @@ async function renderStandings(data) {
           if (altOpen) content.querySelector(".e1-chart-alt")?.setAttribute("open", "");
           enhanceResponsiveTables(content);
 
-          const syncSelection = (nextKey, { updateChart = true } = {}) => {
+          const syncSelection = (nextKey, { updateChart = true, targetFocus = null } = {}) => {
             selectedKey = nextKey;
             if (updateChart) chartSelectedManager = nextKey || null;
-            paintLive();
+            paintLive(targetFocus);
           };
           content.querySelectorAll("[data-select-team]").forEach(btn => {
-            btn.addEventListener("click", () => syncSelection(btn.dataset.selectTeam));
+            btn.addEventListener("click", () => syncSelection(btn.dataset.selectTeam, {
+              targetFocus: { kind: "row", key: btn.dataset.selectTeam }
+            }));
           });
           content.querySelector("#standings-focus-team")?.addEventListener("change", event => {
-            syncSelection(event.target.value);
+            syncSelection(event.target.value, {
+              targetFocus: { kind: "select", id: "standings-focus-team" }
+            });
           });
           content.querySelector("#standings-chart-select")?.addEventListener("change", event => {
             chartSelectedManager = event.target.value || null;
             if (chartSelectedManager) selectedKey = chartSelectedManager;
-            paintLive();
+            paintLive({ kind: "select", id: "standings-chart-select" });
           });
           bindRankChart(content, {
             pinnedManager: chartSelectedManager,
             onSelect: manager => {
               chartSelectedManager = chartSelectedManager === manager ? null : manager;
               if (chartSelectedManager) selectedKey = chartSelectedManager;
-              paintLive();
+              paintLive({ kind: "line", manager });
             }
           });
+          restoreStandingsFocus(nextFocus);
         };
 
         paintLive();
@@ -849,7 +876,7 @@ async function renderStandings(data) {
     source.href = yahooUrl(season);
     source.textContent = "Archive Yahoo ↗";
     let selectedKey = season.teams[0]?.team || "";
-    const paintArchive = () => {
+    const paintArchive = (focusTarget = null) => {
       if (requestId !== seasonRequestId) return;
       const fullOpen = content.querySelector(".e1-full-details")?.open ?? false;
       const vm = buildStandingsViewModel(season.teams, { isLive: false, seasonYear: year });
@@ -863,12 +890,20 @@ async function renderStandings(data) {
         </details>`;
       enhanceResponsiveTables(content);
       content.querySelectorAll("[data-select-team]").forEach(btn => {
-        btn.addEventListener("click", () => { selectedKey = btn.dataset.selectTeam; paintArchive(); });
+        btn.addEventListener("click", () => {
+          selectedKey = btn.dataset.selectTeam;
+          paintArchive({ kind: "row", key: btn.dataset.selectTeam });
+        });
       });
       content.querySelector("#standings-focus-team")?.addEventListener("change", event => {
         selectedKey = event.target.value;
-        paintArchive();
+        paintArchive({ kind: "select", id: "standings-focus-team" });
       });
+      if (focusTarget?.kind === "select") {
+        content.querySelector(`#${CSS.escape(focusTarget.id)}`)?.focus({ preventScroll: true });
+      } else if (focusTarget?.kind === "row") {
+        content.querySelector(`[data-select-team="${CSS.escape(focusTarget.key)}"]`)?.focus({ preventScroll: true });
+      }
     };
     paintArchive();
   }
@@ -1997,11 +2032,14 @@ async function renderPowerRankings() {
   const synthesis = buildPowerSynthesis({ powerModel, raceModel, probModel, focusManagerKey: savedManagerKey });
 
   const rankingContent = powerModel.ready ? `
-    <div class="power-podium">${result.rankings.slice(0, 3).map((row, index) => `<article>
+    <div class="power-podium">${result.rankings.slice(0, 3).map((row, index) => {
+      const hasScore = row.powerScore !== null && row.powerScore !== undefined && Number.isFinite(Number(row.powerScore));
+      return `<article>
       <span>#${row.rank} · ${index === 0 ? "Leader" : "Challenger"}</span>
       <strong>${escapeHtml(managerLabel(describeIdentity({ account: row.manager })))}</strong>
-      <small>${storedTeamCell(row.manager, row.team)} · ${formatPoints(row.powerScore, 1)} / 100</small>
-    </article>`).join("")}</div>
+      <small>${storedTeamCell(row.manager, row.team)} · ${hasScore ? `${formatPoints(row.powerScore, 1)} / 100` : "n/d"}</small>
+    </article>`;
+    }).join("")}</div>
     <div class="e2-chart-shell" role="region" aria-label="Barres comparatives Indice Power Adineu sur 0 à 100">
       <div class="e2-scale-head">
         <span>Unité : indice Power Adineu (0–100 · S1 à S${latestWeek} · source Sleeper)</span>
@@ -2012,22 +2050,25 @@ async function renderPowerRankings() {
           <div class="e2-bar-meta">
             <span class="rank">#${row.rank}</span>
             <div class="e2-bar-name"><strong>${escapeHtml(row.team)}</strong><small>${escapeHtml(row.manager)} · ${escapeHtml(row.record)} · ${formatPoints(row.ppg, 1)} PPG · marge 3 sem. ${escapeHtml(row.recentMarginLabel)}</small></div>
-            <b class="e2-bar-value">${formatPoints(row.powerScore, 1)}</b>
+            <b class="e2-bar-value">${escapeHtml(row.powerScoreLabel)}</b>
           </div>
-          <div class="e2-track" aria-hidden="true"><span class="e2-fill e2-fill-power" style="width:${row.barPct.toFixed(1)}%"></span></div>
+          ${row.barPct !== null ? `<div class="e2-track" aria-hidden="true"><span class="e2-fill e2-fill-power" style="width:${row.barPct.toFixed(1)}%"></span></div>` : ""}
         </li>`).join("")}</ol>
     </div>
     <details class="method-note e2-table-fold">
       <summary>Voir le tableau complet de l’Indice Power (bilan, PPG, marge 3 sem.)</summary>
       <div class="table-wrap power-table" data-card-table><table>
         <thead><tr><th>Rang</th><th>Manager</th><th>Équipe</th><th class="num">Power /100</th><th class="num">Bilan</th><th class="num">PPG</th><th class="num">Marge 3 sem.</th></tr></thead>
-        <tbody>${result.rankings.map(row => `<tr${row.manager === savedManagerKey ? ' class="is-mine"' : ""}>
+        <tbody>${result.rankings.map(row => {
+          const hasScore = row.powerScore !== null && row.powerScore !== undefined && Number.isFinite(Number(row.powerScore));
+          return `<tr${row.manager === savedManagerKey ? ' class="is-mine"' : ""}>
           <td class="rank">#${row.rank}</td><td class="team-name">${storedManagerCell(row.manager, row.team)}</td><td>${storedTeamCell(row.manager, row.team)}</td>
-          <td class="num power-score">${formatPoints(row.powerScore, 1)}</td>
+          <td class="num power-score">${hasScore ? formatPoints(row.powerScore, 1) : "n/d"}</td>
           <td class="num">${row.wins}—${row.losses}${row.ties ? `—${row.ties}` : ""}</td>
           <td class="num">${formatPoints(row.pointsPerGame, 1)}</td>
           <td class="num ${row.recentMargin >= 0 ? "positive" : "negative"}">${row.recentMargin >= 0 ? "+" : ""}${formatPoints(row.recentMargin, 1)}</td>
-        </tr>`).join("")}</tbody>
+        </tr>`;
+        }).join("")}</tbody>
       </table></div>
     </details>
     <p class="note"><strong>Données arrêtées :</strong> semaine ${latestWeek}. La semaine live et les playoffs sont exclus du calcul.</p>` : `
@@ -2067,7 +2108,7 @@ async function renderPowerRankings() {
           <td class="rank">#${row.seed}</td><td class="team-name">${escapeHtml(row.manager)}</td><td>${escapeHtml(row.team)}</td>
           <td class="num">${escapeHtml(row.record)}</td>
           <td class="num">${formatPoints(row.pointsFor, 1)}</td>
-          <td class="num ${row.gamesBack <= 0 ? "positive" : "negative"}">${row.gamesBack <= 0 ? "—" : row.gamesBack}</td>
+          <td class="num ${row.gamesBack <= 0 ? "positive" : "negative"}">${row.gamesBack <= 0 ? "—" : formatPoints(row.gamesBack, row.gamesBack % 1 === 0 ? 0 : 1)}</td>
           <td class="${row.inPlayoffs ? "positive" : "negative"}">${escapeHtml(row.statusLabel)}</td>
         </tr>`).join("")}</tbody>
       </table></div>
@@ -2085,9 +2126,9 @@ async function renderPowerRankings() {
         <li class="e2-bar-row${row.managerKey === savedManagerKey ? " is-mine" : ""}">
           <div class="e2-bar-meta">
             <div class="e2-bar-name"><strong>${escapeHtml(row.team)}</strong><small>${escapeHtml(row.manager)} · actuel ${escapeHtml(row.currentRecord)} · projeté S${GENERAL_SETTINGS_2026.regularSeasonWeeks} : ${escapeHtml(row.projectedLabel)}${row.coveragePct != null ? ` · couv. ${row.coveragePct} %` : ""}</small></div>
-            <b class="e2-bar-value ${row.probabilityPct >= 50 ? "positive" : "negative"}">${row.probabilityPct} %</b>
+            <b class="e2-bar-value${row.probabilityPct === null ? "" : row.probabilityPct >= 50 ? " positive" : " negative"}">${escapeHtml(row.probabilityLabel)}</b>
           </div>
-          <div class="e2-track e2-track-prob" aria-hidden="true"><span class="e2-fill ${row.probabilityPct >= 50 ? "e2-fill-prob-high" : "e2-fill-prob-low"}" style="width:${row.probabilityPct}%"></span></div>
+          ${row.probabilityPct !== null ? `<div class="e2-track e2-track-prob" aria-hidden="true"><span class="e2-fill ${row.probabilityPct >= 50 ? "e2-fill-prob-high" : "e2-fill-prob-low"}" style="width:${row.probabilityPct}%"></span></div>` : ""}
         </li>`).join("")}</ol>
     </div>
     <details class="method-note e2-table-fold">
@@ -2096,10 +2137,11 @@ async function renderPowerRankings() {
         <thead><tr><th>Manager</th><th>Équipe</th><th class="num">Bilan actuel</th><th class="num">Probabilité</th><th class="num">Bilan projeté · S14</th><th class="num">Couverture directe</th></tr></thead>
         <tbody>${playoffProbabilities.probabilities.map(row => {
           const teamName = teamByManager.get(row.manager) ?? null;
+          const hasProb = row.probability !== null && row.probability !== undefined && Number.isFinite(Number(row.probability));
           return `<tr${row.manager === savedManagerKey ? ' class="is-mine"' : ""}>
             <td class="team-name">${storedManagerCell(row.manager, teamName)}</td><td>${storedTeamCell(row.manager, teamName)}</td>
             <td class="num">${row.currentRecord.wins}–${row.currentRecord.losses}${row.currentRecord.ties ? `–${row.currentRecord.ties}` : ""}</td>
-            <td class="num ${row.probability >= 0.5 ? "positive" : "negative"}">${Math.round(row.probability * 100)}%</td>
+            <td class="num${hasProb ? (Number(row.probability) >= 0.5 ? " positive" : " negative") : ""}">${hasProb ? `${Math.round(Number(row.probability) * 100)} %` : "n/d"}</td>
             <td class="num">${formatProjectedRecord(row.projectedRecord)}</td>
             <td class="num">${row.coveragePct != null ? `${row.coveragePct}%` : "—"}</td>
           </tr>`;
