@@ -170,11 +170,22 @@ export function formatCoachPlan(plan, { now = Date.now(), compact = false } = {}
     const targets = plan.acquisitionPlan ? [] : plan.waiverActions[action];
     if (!targets.length) continue;
     lines.push("", action === "ADD_NOW" ? "🎯 WAIVERS — AJOUTS LIBRES À VÉRIFIER" : "💸 WAIVERS — SEULEMENT AU BON PRIX");
-    targets.forEach(player => lines.push(`• ${player.name} (${player.position}) · ${stateLabel(player)}${player.starterVacancyScenario ? ` · compléter ${player.starterVacancyScenario.slot} en S${plan.week}` : ""} · gain net ${player.netGain} pt/sem ${player.starterVacancyScenario ? `sur S${plan.week}` : "sur le rôle"} · coupe ${player.dropCandidate?.name || "n/d"} · max ${player.maxForTeam ?? "n/d"} $ · S${plan.week}: ${player.targetWeekDelta ?? "n/d"} pt · total net ${player.netGainTotal ?? "n/d"} pt / ${player.horizonWeeks ?? "n/d"} sem`));
+    // ADIN-19 F2: action, then cost, gain and conditions on short lines; same values as before.
+    targets.forEach(player => lines.push(`• ${player.name} (${player.position}) · ${stateLabel(player)}`,
+      `  Coût : coupe ${player.dropCandidate?.name || "n/d"} · max ${player.maxForTeam ?? "n/d"} $`,
+      `  Gain : net ${player.netGain} pt/sem ${player.starterVacancyScenario ? `sur S${plan.week}` : "sur le rôle"} · S${plan.week} : ${player.targetWeekDelta ?? "n/d"} pt · total net ${player.netGainTotal ?? "n/d"} pt / ${player.horizonWeeks ?? "n/d"} sem`,
+      ...(player.starterVacancyScenario ? [`  Condition : compléter ${player.starterVacancyScenario.slot} en S${plan.week}`] : [])));
   }
   if (plan.acquisitionPlan?.steps.length) {
     lines.push("", "PLAN CONDITIONNEL — VÉRIFIER APRÈS CHAQUE RÉSULTAT");
-    for (const step of plan.acquisitionPlan.steps) lines.push(`• ${step.name} · ${stateLabel(step)} · ${step.recommendedAction === "ADD_NOW" ? "ajout libre" : `claim, réserver ${step.suggestedBid} $`} · coupe ${step.dropCandidate?.name || "place libre"} · budget après ${step.budgetAfter} $ · gain marginal ${step.netGainTotal} pts${Number.isFinite(step.horizonWeeks) ? ` sur ${step.horizonWeeks} sem. (S${plan.week} : ${step.targetWeekDelta ?? "n/d"} pts ; projections Sleeper + usage)` : ""}${step.preferenceOverridden ? ` · préférence temporaire dépassée (${step.preferencePenaltyTotal} points d’utilité)` : ""}${step.dependsOnPlayerIds.length ? ` · suppose les ajouts précédents (${step.dependsOnPlayerIds.join(", ")})` : ""}`);
+    for (const step of plan.acquisitionPlan.steps) {
+      const conditions = [step.preferenceOverridden ? `préférence temporaire dépassée (${step.preferencePenaltyTotal} points d’utilité)` : null,
+        step.dependsOnPlayerIds.length ? `suppose les ajouts précédents (${step.dependsOnPlayerIds.join(", ")})` : null].filter(Boolean);
+      lines.push(`• ${step.name} · ${stateLabel(step)} · ${step.recommendedAction === "ADD_NOW" ? "ajout libre" : `claim, réserver ${step.suggestedBid} $`}`,
+        `  Coût : coupe ${step.dropCandidate?.name || "place libre"} · budget après ${step.budgetAfter} $`,
+        `  Gain : marginal ${step.netGainTotal} pts${Number.isFinite(step.horizonWeeks) ? ` sur ${step.horizonWeeks} sem. (S${plan.week} : ${step.targetWeekDelta ?? "n/d"} pts ; projections Sleeper + usage)` : ""}`,
+        ...(conditions.length ? [`  Conditions : ${conditions.join(" ; ")}`] : []));
+    }
     lines.push(`Total réservé ${plan.acquisitionPlan.reservedFaab} $ ; aucune probabilité de gagner ni soumission automatique.`);
   }
   const claimLines = formatClaimPortfolio(plan.acquisitionPlan);

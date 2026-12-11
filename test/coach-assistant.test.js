@@ -20,7 +20,7 @@ test("coach plan combines lineup, waiver and trade actions for one week", () => 
   });
   assert.equal(plan.week, 2);
   assert.deepEqual(plan.priorities.map(item => item.type), ["LINEUP", "WAIVERS", "TRADE"]);
-  assert.match(formatCoachPlan(plan), /gain net 2 pt\/sem sur le rôle · coupe Bench WR · max 105 \$/);
+  assert.match(formatCoachPlan(plan), /• Runner \(RB\) · [^\n]+\n  Coût : coupe Bench WR · max 105 \$\n  Gain : net 2 pt\/sem sur le rôle/);
   assert.match(formatCoachPlan(plan), /Bench RB à la place de Injured RB/);
 });
 
@@ -100,4 +100,20 @@ test("Coach preserves original availability timestamp and decision facts without
   assert.match(fresh, /Confirmer la disponibilité avant ajout/);
   assert.ok(!fresh.includes('AJOUTER MAINTENANT'));
   assert.match(formatCoachPlan(plan, { now: Date.parse(availabilityAsOf) + 300001 }), /Rapport à rafraîchir/);
+});
+
+test("F2: each plan step keeps player, cut, status, cost, gain, period and dependencies on short lines", () => {
+  const base = { week: 14, team: "Boukki", owner: "t0z", teamState: { record: { wins: 7, losses: 6 }, rank: 6, leagueTeams: 12, faab: { remaining: 40 }, playoffUrgency: "MODERATE" },
+    lineup: { alerts: [], optimal: null }, snapshotIssues: [], waiverActions: { ADD_NOW: [], CLAIM_IF_CHEAP: [] }, watchlist: [], priorities: [], availabilityAsOf: null };
+  const step = (name, extra) => ({ playerId: name, name, recommendedAction: "CLAIM_IF_CHEAP", suggestedBid: 6, dropCandidate: { name: "Cut" }, budgetAfter: 34, netGainTotal: 9.5, horizonWeeks: 3, targetWeekDelta: 2.1, dependsOnPlayerIds: [], ...extra });
+  const plan = { ...base, acquisitionPlan: { steps: [step("A"), step("B", { recommendedAction: "ADD_NOW", dropCandidate: null, dependsOnPlayerIds: ["A"], preferenceOverridden: true, preferencePenaltyTotal: 4 })], reservedFaab: 6 } };
+  const text = formatCoachPlan(plan);
+  assert.match(text, /• A · [^\n]+ · claim, réserver 6 \$\n  Coût : coupe Cut · budget après 34 \$\n  Gain : marginal 9\.5 pts sur 3 sem\. \(S14 : 2\.1 pts/);
+  assert.match(text, /• B · [^\n]+ · ajout libre\n  Coût : coupe place libre/);
+  assert.match(text, /  Conditions : préférence temporaire dépassée \(4 points d’utilité\) ; suppose les ajouts précédents \(A\)/);
+  assert.doesNotMatch(text.split("\n").find(line => line.startsWith("• A")), /Conditions/, "no empty conditions line");
+  assert.ok(text.split("\n").every(line => line.length <= 200), "no very long line");
+  const refused = formatCoachPlan({ ...plan, publishable: false, coherence: { warnings: [{ category: "CALCULATION_INCONSISTENCY", code: "X", message: "écart" }], decisionStatus: { status: "BLOCKED", reasons: [] } } });
+  assert.match(refused, /NON publiable[\s\S]*X — écart/);
+  assert.match(formatCoachPlan({ ...base, priorities: [{ type: "HOLD" }] }), /Aucun mouvement prioritaire/);
 });
