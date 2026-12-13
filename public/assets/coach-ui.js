@@ -1,7 +1,7 @@
 import { classifyCompactWaiverPresentation, compactWaiverCandidate, waiverAvailabilityLabel } from "./waiver-decision-view.js?v=bb896a5c85";
 import { formatWaiverSchedule } from "./waiver-schedule.js?v=967a249e30";
 import { readSosHandoff, formatSosHandoff, SOS_HANDOFF_KEY } from './sos-ai-context.js?v=4f44f5a9de';
-import { copyTextFrom, registerPageAiContext } from './ai-context-client.js?v=d42756c77d';
+import { copyTextFrom, registerPageAiContext } from './ai-context-client.js?v=78762d124b';
 let explorerContext = null;
 try { explorerContext = readSosHandoff(globalThis.sessionStorage); } catch { /* Private browsing may deny storage. */ }
 const appendExplorerContext = text => explorerContext ? `${text}

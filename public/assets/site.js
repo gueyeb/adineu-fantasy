@@ -1,4 +1,4 @@
-import { renderSosExplorer } from "./sos-explorer.js?v=a83b6635eb";
+import { renderSosExplorer } from "./sos-explorer.js?v=e8f2f00829";
 import { renderDashboard } from "./public-week.js?v=e65d56bcf5";
 import { loadSavedTeam, matchesSavedTeam } from "./team-preference.js?v=b80fa08465";
 import { buildStandingsViewModel, buildRankChartModel } from "./standings-view.js?v=27af934c80";
@@ -28,7 +28,7 @@ import {
 import { buildRivalryStatusModel, buildRivalryCardModel } from "./rivalry-view.js?v=4a872f50ef";
 import { accountNote, describeIdentity, managerLabel, teamLabel } from "./manager-identity.js?v=7f451cdf4d";
 import { renderTradesPage } from "./trade-ui.js?v=a47458116f";
-import { renderMatchupsHub } from "./matchups-live.js?v=1dcb9da90f";
+import { renderMatchupsHub } from "./matchups-live.js?v=ce54296401";
 import { calculatePlayoffRace } from "./playoff-race.js?v=4133a5df17";
 import { calculateLuck, calculateRankHistory } from "./standings-luck.js?v=0664490db9";
 import { resolveOperationalWeek } from "./nfl-week.js?v=8f9fa3f5b2";
@@ -36,7 +36,7 @@ import { renderTeamsHub } from "./teams.js?v=58802f445e";
 import { buildYahooRecordBook } from "./record-book.js?v=0ebb2a4e56";
 import { listRosterIdentities } from "./roster-view.js?v=120de9d74d";
 import { GENERAL_SETTINGS_2026 } from "./league-settings.js?v=886f353394";
-import { appendManagerPreferences, copyTextFrom, getPageAiContext } from "./ai-context-client.js?v=d42756c77d";
+import { appendManagerPreferences, copyTextFrom, getPageAiContext, shareableContextFile } from "./ai-context-client.js?v=78762d124b";
 import {
   simulatePlayoffProbabilities,
   formatProjectedRecord,
@@ -191,7 +191,7 @@ async function fetchDecisionContextText() {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 60000);
   try {
-    const response = await fetch("/api/context?mode=decision&view=copy", { signal: controller.signal });
+    const response = await fetch("/api/context?mode=decision&view=copy&length=short", { signal: controller.signal });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const context = await response.json();
     let preferences = {};
@@ -204,30 +204,50 @@ async function fetchDecisionContextText() {
   }
 }
 
+// Phone: after the copy, a second tap shares the same text as a .txt file (an attachment, never cut in the
+// chat's input box). The share needs its own tap: the first one's permission is gone after the slow fetch.
+let shareFile = null;
+let resetTimer = null;
 copyContextBtn?.addEventListener("click", async () => {
   if (copyContextBtn.dataset.state === "loading") return;
+  if (copyContextBtn.dataset.state === "share" && shareFile) {
+    const file = shareFile;
+    shareFile = null;
+    navigator.share({ files: [file], title: "Contexte Adineu" }).catch(error => console.warn("Partage annulé", error));
+    resetCopyButton(0);
+    return;
+  }
   try {
     const pageText = getPageAiContext();
     copyContextBtn.dataset.state = "loading";
     copyContextIcon.textContent = "⏳";
     copyContextLabel.textContent = "Préparation…";
-    await copyTextFrom(pageText !== null ? pageText : fetchDecisionContextText());
-    copyContextBtn.dataset.state = "done";
-    copyContextIcon.textContent = "✅";
-    copyContextLabel.textContent = "Copié !";
+    const textPromise = Promise.resolve(pageText !== null ? pageText : fetchDecisionContextText());
+    await copyTextFrom(textPromise);
+    shareFile = shareableContextFile(await textPromise);
+    copyContextBtn.dataset.state = shareFile ? "share" : "done";
+    copyContextIcon.textContent = shareFile ? "📎" : "✅";
+    copyContextLabel.textContent = shareFile ? "Copié · Partager en fichier" : "Copié !";
+    resetCopyButton(shareFile ? 15000 : 2200);
+    return;
   } catch (error) {
     console.warn("Impossible de copier le contexte IA", error);
     copyContextBtn.dataset.state = "error";
     copyContextIcon.textContent = "⚠️";
     copyContextLabel.textContent = error?.name === "AbortError" ? "Délai dépassé" : String(error?.message).startsWith("HTTP") ? `Erreur serveur (${error.message})` : "Copie refusée";
-  } finally {
-    setTimeout(() => {
-      copyContextBtn.removeAttribute("data-state");
-      copyContextIcon.textContent = "📋";
-      copyContextLabel.textContent = "Copier contexte IA";
-    }, 2200);
   }
+  resetCopyButton(2200);
 });
+
+function resetCopyButton(delay) {
+  clearTimeout(resetTimer);
+  resetTimer = setTimeout(() => {
+    shareFile = null;
+    copyContextBtn.removeAttribute("data-state");
+    copyContextIcon.textContent = "📋";
+    copyContextLabel.textContent = "Copier contexte IA";
+  }, delay);
+}
 
 document.addEventListener("keydown", event => {
   if (event.key !== "Escape") return;

@@ -106,6 +106,10 @@ test("context API defaults to decision mode and keeps compact mode available", a
   assert.equal(decisionBody.mode, "decision");
   assert.match(decisionBody.message, /ADINEU AI CONTEXT v2 — DECISION/);
   assert.match(decisionBody.message, /FAAB remaining: \$497 \/ \$1000/);
+  const short = await (await fetch(`http://127.0.0.1:${port}/api/context?team=t0z&length=short&view=copy`)).json();
+  assert.match(short.message, /ADINEU AI CONTEXT v2 — DECISION/);
+  assert.ok(short.message.length <= decisionBody.message.length);
+  assert.equal((await fetch(`http://127.0.0.1:${port}/api/context?team=t0z&length=huge`)).status, 400);
 
   const compact = await fetch(`http://127.0.0.1:${port}/api/context?team=t0z&mode=compact`);
   const compactBody = await compact.json();

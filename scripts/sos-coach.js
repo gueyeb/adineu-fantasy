@@ -38,8 +38,10 @@ function playoffSosText(row) {
   const head = team.coverageStatus === 'COMPLETE' && team.sosScore !== null ? `#${team.rank} · ${team.sosScore} ajustés${team.difficulty ? ` · ${team.difficulty}` : ''}` : team.reason || 'non classable';
   return ` | Playoffs S15–17 : ${head}${weeks.length ? ` · ${weeks.join(', ')}` : ''}`;
 }
-export function formatCoachSos(sos) {
+/** short: roster players only, without the AI hand-off blocks (copy button). */
+export function formatCoachSos(sos, { short = false } = {}) {
   if (!sos) return '';
+  if (short) sos = { ...sos, players: sos.players.filter(row => row.scope === 'ROSTER'), aiContext: null, rbAiContext: null };
   return '\n\nSOS WR / RB — CONTEXTE EXPLICATIF\n' +
     Object.entries(sos.positions ?? {}).map(([position, capture]) => `${position} snapshot ${capture.snapshotId ?? 'indisponible'} · ${capture.asOf ?? capture.reason}\n`).join('') +
     sos.players.map(row => `${row.scope} ${row.name} ${row.position} (${row.nflTeam ?? '?'}) : ${row.sos ? `Fantasy ROS #${row.sos.rank} · ${row.sos.sosScore} ${row.position} PPR concédés/match ajustés · ${row.sos.coveredGames}/${row.sos.gamesInWindow} couverts · prochains ${row.sos.opponents.slice(0, 3).map(g => `S${g.week} ${g.opponent}`).join(', ')} · ${row.signal ?? 'signal indisponible'}` : row.reason}${playoffSosText(row)}`).join('\n') + '\n' + sos.explanation + [sos.aiContext, sos.rbAiContext].filter(Boolean).map(value => '\n\n' + formatSosHandoff(value)).join('');

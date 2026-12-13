@@ -66,6 +66,11 @@ test("decision context combines live balance, player model facts and roster-fit 
   assert.match(text, /NEXT MATCHUP\nOpponent: Binaries \(@rival\) \| Record: 2-1/);
   assert.match(text, /TEAM — BOUKKI \(Babacar, @t0z\)/, "confirmed manager named next to the account");
   assert.match(text, /Win estimate: not included/);
+  // Short copy: same player, decision fields only, no JSON blobs.
+  const short = formatDecisionContext(decision, { short: true });
+  assert.match(short, /ADD NOW\n1\. Free Agent WR KC \| Class=BREAKOUT \| GrossGain=.* \| Drop=Bench \| DropCost=0\.4 pts\/w \| NetGain=2 pts\/w/);
+  assert.doesNotMatch(short.split("ADD NOW")[1].split("\n")[1], /ObjectiveFits=|Horizons=|Qualification=/);
+  assert.ok(short.length < text.length);
 });
 
 test("waiver decision separates league upside from an actionable roster move", () => {

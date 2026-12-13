@@ -486,6 +486,7 @@ export function createAppServer({
           let context = compactContext;
           let sosWaivers = null;
           let message = formatContextText(compactContext);
+          let shortMessage = message;
           if (mode === "decision") {
             const playerIds = [...new Set([
               ...(compactContext.leagueRosters?.teams || []).flatMap(team => team.players.map(player => player.sleeperId)),
@@ -524,11 +525,14 @@ export function createAppServer({
             } catch { lineup.optimal = null; }
             context = buildDecisionContext({ context: compactContext, playerValues, statuses, waivers, lineup, matchup, tradeIntent, playoffContext: playoffResult.status === "fulfilled" ? playoffResult.value : { ready: false, reason: "SOURCE_UNAVAILABLE" } });
             context.handcuffFinder = buildCoachHandcuffs({ decisionContext: context, board: await getHandcuffs().catch(() => null) });
-            message = formatDecisionContext(context) + formatCoachHandcuffs(context.handcuffFinder);
+            const handcuffText = formatCoachHandcuffs(context.handcuffFinder);
+            message = formatDecisionContext(context) + handcuffText;
+            shortMessage = formatDecisionContext(context, { short: true }) + handcuffText;
           }
           context = { ...context, sos: buildCoachSos({ context: compactContext, waivers: sosWaivers, bundle: await loadSos().catch(() => null), rbBundle: await loadSos('RB').catch(() => null) }) };
           message += formatCoachSos(context.sos);
-          return { context, message };
+          shortMessage += formatCoachSos(context.sos, { short: true });
+          return { context, message, shortMessage };
         };
         const key = `${team}|${mode}|${tradeIntent.preferredPosition || ""}|${tradeIntent.targetWeek ?? ""}`;
         const cached = contextCache.get(key);
@@ -538,7 +542,12 @@ export function createAppServer({
           contextCache.set(key, entry);
           entry.promise.catch(() => { if (contextCache.get(key) === entry) contextCache.delete(key); });
         }
-        let { context, message } = await contextCache.get(key).promise;
+        const built = await contextCache.get(key).promise;
+        const { context } = built;
+        // ?length=short: same decisions, compact rows (footer copy button). Default stays the full text.
+        const lengthParam = url.searchParams.get("length") || "full";
+        if (!["short", "full"].includes(lengthParam)) return sendJson(response, 400, { error: "length doit valoir short ou full." });
+        const message = lengthParam === "short" ? built.shortMessage : built.message;
         if (url.searchParams.get("requirePublishable") === "1" && refuseUnpublishable(response, context.coherence)) return;
         if (url.searchParams.get("format") === "text") {
           response.writeHead(200, { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" });

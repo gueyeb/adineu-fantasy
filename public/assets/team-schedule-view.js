@@ -1,6 +1,6 @@
 import { buildTeamSchedules, buildVirtualDuel, scheduleMessage, formatScheduleAdjustment } from './team-schedule.js?v=0a1b470fcf';
 import { rosterOptionLabel } from './manager-identity.js?v=7f451cdf4d';
-import { copyTextFrom } from './ai-context-client.js?v=d42756c77d';
+import { copyTextFrom } from './ai-context-client.js?v=78762d124b';
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const fmt = value => Number.isFinite(value) ? value.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '—';
 

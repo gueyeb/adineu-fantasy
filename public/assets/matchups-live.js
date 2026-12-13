@@ -1,4 +1,4 @@
-import { renderTeamScheduleView } from './team-schedule-view.js?v=1942740871';
+import { renderTeamScheduleView } from './team-schedule-view.js?v=035f0f6fa9';
 import { matchesSavedTeam } from "./team-preference.js?v=b80fa08465";
 import { renderLiveStandings, renderLiveTrackerCards, renderNflLiveGames } from "./live-tracker-view.js?v=7ff47aa0d6";
 import { renderRankingsTable } from "./rankings-view.js?v=bd6769a093";

@@ -195,7 +195,7 @@ button, select { font: inherit; }
   opacity: 0.55;
 }
 .context-copy-btn:hover, .context-copy-btn:focus-visible { color: var(--grass); opacity: 1; outline: none; }
-.context-copy-btn[data-state="done"] { color: var(--gold); opacity: 1; }
+.context-copy-btn[data-state="done"], .context-copy-btn[data-state="share"] { color: var(--gold); opacity: 1; }
 .context-copy-btn[data-state="loading"] { color: var(--grass); opacity: 1; cursor: progress; }
 .context-copy-btn[data-state="loading"] .context-copy-icon { animation: adineu-spin 1s linear infinite; }
 .context-copy-btn[data-state="error"] { color: #ff8a7a; opacity: 1; }

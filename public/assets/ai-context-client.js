@@ -40,3 +40,19 @@ export async function copyTextFrom(textPromise) {
   }
   await navigator.clipboard.writeText(await textPromise);
 }
+
+/** Name of the shared context file: adineu-contexte-2026-12-13-19h05.txt (local time). */
+export function contextFileName(date = new Date()) {
+  const pad = value => String(value).padStart(2, "0");
+  return `adineu-contexte-${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}-${pad(date.getHours())}h${pad(date.getMinutes())}.txt`;
+}
+
+/**
+ * On a phone, pasting a long context into a chat app's input box may cut it: sharing it as a .txt file sends it
+ * as an attachment instead. Returns the File when the device can share files (touch screen + Web Share Level 2).
+ */
+export function shareableContextFile(text, { nav = globalThis.navigator, matchMedia = globalThis.matchMedia, date = new Date() } = {}) {
+  if (typeof File === "undefined" || !nav?.canShare || !matchMedia?.("(pointer: coarse)")?.matches) return null;
+  const file = new File([text], contextFileName(date), { type: "text/plain" });
+  return nav.canShare({ files: [file] }) ? file : null;
+}

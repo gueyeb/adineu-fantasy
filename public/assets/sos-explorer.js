@@ -1,6 +1,6 @@
 import { sosDifficultyFields } from './sos-insights.js?v=c553d8c0f3';
 import { buildSosAiContext, combineSosAiContexts, SOS_HANDOFF_KEY } from './sos-ai-context.js?v=4f44f5a9de';
-import { copyTextFrom, registerPageAiContext } from './ai-context-client.js?v=d42756c77d';
+import { copyTextFrom, registerPageAiContext } from './ai-context-client.js?v=78762d124b';
 import { SOS_TEAM_CODES } from './wr-ros-sos.js?v=147c348b5d';
 import {
   buildSosSummaryCardModel,
