@@ -82,3 +82,21 @@ test("seen from a roster: free agents only, RB1 alerts first, gain to my lineup,
   assert.match(renderCoachHandcuffs(result), /<h2>Handcuff Finder<\/h2>/);
   assert.match(formatHandcuffFinder({ status: "UNAVAILABLE" })[0], /indisponible/);
 });
+
+test("an absent backup leaves the board and the next man up takes his role", () => {
+  const usage = [
+    { playerId: "1", position: "RB", team: "TB", games: 3, opportunities: 26, ppg: 23 },
+    { playerId: "2", position: "RB", team: "TB", games: 2, opportunities: 6, ppg: 7.6 },
+    { playerId: "3", position: "RB", team: "TB", games: 1, opportunities: 1, ppg: 1.9 }
+  ];
+  const meta = new Map([["1", { name: "Irving", nflTeam: "TB" }], ["2", { name: "Gainwell", nflTeam: "TB", injuryStatus: "IR" }], ["3", { name: "Tucker", nflTeam: "TB" }]]);
+  const board = buildHandcuffBoard({ usagePlayers: usage, players: meta, model });
+  assert.deepEqual(board.rows.map(row => [row.backup.name, row.role]), [["Tucker", "SUCCESSOR"]]);
+  assert.deepEqual(board.rows[0].unavailableAhead, [{ sleeperId: "2", name: "Gainwell", injuryStatus: "IR" }]);
+  const result = rankHandcuffsForRoster(board, { roster: [], buildLineupTotal: pool => pool.reduce((sum, p) => sum + p.rosPpg, 0) });
+  assert.match(formatHandcuffFinder(result).join("\n"), /Tucker \(TB, successeur direct de Irving\) \(promu : Gainwell IR indisponible/);
+  // Better players already in my lineup: Tucker still shows, as a no-gain next man up.
+  const full = rankHandcuffsForRoster(board, { roster: [{ sleeperId: "x", rosPpg: 30 }], buildLineupTotal: pool => Math.max(0, ...pool.map(p => p.rosPpg)) });
+  assert.equal(full.available.length, 0);
+  assert.match(formatHandcuffFinder(full).join("\n"), /sans gain pour ta lineup .*Tucker \(TB, .* promu après Gainwell\)/);
+});

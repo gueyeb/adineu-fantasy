@@ -16,6 +16,7 @@ Enfin, le message « 79 joueurs avec événement absents du board » vient de la
   - Le deuxième RB est en **comité** s'il atteint 60 % du volume du RB1, sinon il est **successeur direct**. Les suivants sont **RB3**.
   - Le depth chart de Sleeper n'est jamais utilisé : il n'est mis à jour qu'après la blessure.
   - Un joueur qui a changé d'équipe dans la fenêtre est écarté, car son rôle passé appartient à une autre équipe.
+  - Un remplaçant indisponible (Out, Doubtful, IR, PUP, Sus, NA) ne peut pas hériter du rôle : il quitte le board et le suivant est classé à sa place, avec la mention « promu ». Ce cas a été signalé par Babacar le 13/12 : Kenny Gainwell, en IR, apparaissait comme successeur de Bucky Irving à TB ; c'est désormais Sean Tucker. Le RB1, lui, reste dans le board même s'il est absent : son absence est justement le scénario.
 - **Projection si le RB1 est absent.** Elle vaut (opportunités du remplaçant + part des opportunités du RB1 absorbée par son rôle) × ses points par opportunité. Ces points par opportunité sont ramenés vers la moyenne des RB, avec un poids de 20 opportunités.
   - Les parts absorbées sont calibrées par `npm run calibrate:handcuffs` (`scripts/calibrate-handcuffs.js` → `public/data/handcuff-calibration.json`), sur les absences de RB1 de 2021–2025 (stats hebdomadaires nflverse).
   - L'estimation est conditionnelle à l'absence et n'applique aucune probabilité de blessure. Elle n'est jamais ajoutée au gain, à l'enchère ni au coût de coupe.
@@ -24,6 +25,7 @@ Enfin, le message « 79 joueurs avec événement absents du board » vient de la
   - les RB1 avec une alerte de statut (Questionable à Sus) placés en tête ;
   - la coupe la plus probable selon le moteur, avec un coût « inconnu » si la comparaison n'est pas classée ;
   - les matchs S15–S17 de l'équipe NFL ;
+  - les successeurs libres sans gain pour sa lineup (veille, ou blocage d'un rival) ;
   - les handcuffs déjà détenus.
   - Quand l'absence du RB1 est en cours (Out, IR, PUP, Sus), la projection Sleeper de la semaine fait foi.
 - **Où le voir :**

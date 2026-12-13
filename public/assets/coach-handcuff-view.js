@@ -1,4 +1,4 @@
-import { formatHandcuffFinder } from "./handcuff-finder.js?v=9fbea16804";
+import { formatHandcuffFinder } from "./handcuff-finder.js?v=078175d4dd";
 
 const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
