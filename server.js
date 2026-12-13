@@ -20,6 +20,7 @@ import {
   getFreeAgents as getFreeAgentsDefault,
   getWeeklyProjections as getWeeklyProjectionsDefault,
   getUsageReport as getUsageReportDefault,
+  getHandcuffBoard as getHandcuffBoardDefault,
   getWeeklyLeaders as getWeeklyLeadersDefault,
   getWeeklyRankings as getWeeklyRankingsDefault,
   getSeasonLeaders as getSeasonLeadersDefault,
@@ -47,6 +48,7 @@ import {
 import { getPlayoffDecisionContext } from "./scripts/playoff-context.js";
 import { buildCoachPlan, formatCoachPlan, normalizeCoachPreferences } from "./scripts/coach-assistant.js";
 import { buildDecisionContext, formatDecisionContext } from "./scripts/ai-context.js";
+import { buildCoachHandcuffs, formatCoachHandcuffs } from "./scripts/handcuff-coach.js";
 import { createCoachAuth } from "./scripts/coach-auth.js";
 import { parseWatchIds } from "./public/assets/war-room.js";
 import { createSupabaseFromEnv, getLatestFeedback, runWeeklyJob } from "./scripts/model-tracking.js";
@@ -141,6 +143,8 @@ export function createAppServer({
   getPlayersIndex = getPlayersIndexDefault,
   getProjections = getWeeklyProjectionsDefault,
   getUsage = getUsageReportDefault,
+  // League-wide handcuff board: real fetch only with the real league context (tests inject it).
+  getHandcuffs = getContext === getLeagueContext ? getHandcuffBoardDefault : async () => null,
   getLeaders = getWeeklyLeadersDefault,
   getRankings = getWeeklyRankingsDefault,
   getLiveStandings = getLiveStandingsDefault,
@@ -519,7 +523,8 @@ export function createAppServer({
               });
             } catch { lineup.optimal = null; }
             context = buildDecisionContext({ context: compactContext, playerValues, statuses, waivers, lineup, matchup, tradeIntent, playoffContext: playoffResult.status === "fulfilled" ? playoffResult.value : { ready: false, reason: "SOURCE_UNAVAILABLE" } });
-            message = formatDecisionContext(context);
+            context.handcuffFinder = buildCoachHandcuffs({ decisionContext: context, board: await getHandcuffs().catch(() => null) });
+            message = formatDecisionContext(context) + formatCoachHandcuffs(context.handcuffFinder);
           }
           context = { ...context, sos: buildCoachSos({ context: compactContext, waivers: sosWaivers, bundle: await loadSos().catch(() => null), rbBundle: await loadSos('RB').catch(() => null) }) };
           message += formatCoachSos(context.sos);
@@ -633,6 +638,16 @@ export function createAppServer({
       } catch (error) {
         const isUnknownTeam = error.message.startsWith("Équipe Sleeper inconnue");
         sendJson(response, isUnknownTeam ? 404 : 502, { error: error.message });
+      }
+      return;
+    }
+
+    if (url.pathname === "/api/handcuffs") {
+      try {
+        const board = await getHandcuffs();
+        sendJson(response, board ? 200 : 503, board ?? { error: "HANDCUFF_BOARD_UNAVAILABLE" });
+      } catch (error) {
+        sendJson(response, 502, { error: error.message });
       }
       return;
     }
@@ -804,6 +819,8 @@ export function createAppServer({
         const decisionContext = buildDecisionContext({ context, playerValues, statuses: playerStatuses, waivers: freeAgents, lineup, matchup, playoffContext });
         const plan = buildCoachPlan({ decisionContext, trades, preferences });
         plan.sos = buildCoachSos({ context, waivers: freeAgents, bundle: await loadSos().catch(() => null), rbBundle: await loadSos('RB').catch(() => null) });
+        // Display only (docs/prd-handcuff-finder.md): never alters the plan, its coherence or the bulletin.
+        plan.handcuffs = buildCoachHandcuffs({ decisionContext, board: await getHandcuffs().catch(() => null) });
         // Complementary signal only (ADIN-22): never alters the plan, never published outside the Coach.
         plan.expertConsensus = buildExpertConsensus({
           ros: await getExpertRos({ season: LEAGUE_METADATA_2026.season }).catch(() => null),
@@ -814,7 +831,7 @@ export function createAppServer({
         });
         // Bearer = automation: refuse. The signed-in page still shows the plan with its warning.
         if (apiAuthorized && refuseUnpublishable(response, plan.coherence)) return;
-        const detailMessage = formatCoachPlan(plan) + formatCoachSos(plan.sos) + formatExpertConsensus(plan.expertConsensus);
+        const detailMessage = formatCoachPlan(plan) + formatCoachSos(plan.sos) + formatCoachHandcuffs(plan.handcuffs) + formatExpertConsensus(plan.expertConsensus);
         // Bearer = n8n → Telegram (4096 max): readable bulletin, full text kept in detailMessage.
         if (apiAuthorized) {
           // The Tuesday bulletin's trade option joins that week's plan (first write wins) for the "et si ?" journal.

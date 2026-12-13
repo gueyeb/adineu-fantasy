@@ -169,3 +169,16 @@ test("Start/Sit reuses a recent identical team report, each caller getting its o
   assert.notEqual(second.watchedCall, 1, "any other option bypasses the shared report");
   assert.equal(calls, 3);
 });
+
+test("/api/handcuffs serves the injected league-wide board and 503 without one", async t => {
+  const board = { status: "OK", teams: 32, rows: [{ nflTeam: "TB", role: "SUCCESSOR" }] };
+  for (const [getHandcuffs, status] of [[async () => board, 200], [async () => null, 503]]) {
+    const server = createAppServer({ getHandcuffs });
+    server.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    t.after(() => server.close());
+    const response = await fetch(`http://127.0.0.1:${server.address().port}/api/handcuffs`);
+    assert.equal(response.status, status);
+    if (status === 200) assert.equal((await response.json()).teams, 32);
+  }
+});

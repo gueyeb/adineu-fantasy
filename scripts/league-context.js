@@ -40,6 +40,7 @@ import { findRosterByTeam, buildStarterSlotOrder, buildRosterSlots, listRosterId
 import { compactAuction, formatAuction } from "../public/assets/faab-auction.js";
 import { buildFaabHistory, buildTrendingAdds, summarizeFaabByPosition, buildLeagueBidReference } from "../public/assets/league-market.js";
 import { buildPlayerWeeks, calculateUsageScores } from "../public/assets/usage-score.js";
+import { buildHandcuffBoard } from "../public/assets/handcuff-finder.js";
 import { buildDefenseMatchups } from "../public/assets/defense-matchup.js";
 import { buildWeeklyLeaders, buildSeasonLeaders, buildBestPickups, leaguePoints } from "../public/assets/weekly-leaders.js";
 import { calculateFaabRemaining } from "../public/assets/team-metrics.js";
@@ -435,6 +436,34 @@ export async function getUsageReport({ leagueId = DEFAULT_SLEEPER_LEAGUE_ID, fet
       return { ...player, name: meta.name || `Player #${player.playerId}`, injuryStatus: meta.injuryStatus || null, owner: owner?.teamName || null, mine: mine !== null && owner?.rosterId === mine };
     })
   };
+}
+
+/**
+ * Handcuff Finder (docs/prd-handcuff-finder.md): every NFL backfield classified from the last three games of
+ * usage, holders from the league rosters (unrostered = free agent, availability to confirm in Sleeper),
+ * each team's playoff games (first playoff week to LAST_FANTASY_WEEK). Read-only.
+ */
+let handcuffCalibration;
+export async function getHandcuffBoard({ leagueId = DEFAULT_SLEEPER_LEAGUE_ID, fetchImpl = fetch, usage = null } = {}) {
+  handcuffCalibration ??= JSON.parse(await readFile(new URL("../public/data/handcuff-calibration.json", import.meta.url), "utf8"));
+  const [report, index, rosters, users, league] = await Promise.all([
+    usage ?? getUsageReport({ leagueId, fetchImpl }), getPlayersIndex({ fetchImpl }),
+    sleeperGet(`/league/${leagueId}/rosters`, { fetchImpl }), sleeperGet(`/league/${leagueId}/users`, { fetchImpl }),
+    sleeperGet(`/league/${leagueId}`, { fetchImpl })
+  ]);
+  const season = String(league?.season || "2026");
+  const holders = new Map(listRosterIdentities(rosters, users).flatMap(({ roster, teamName }) =>
+    (roster.players || []).map(id => [String(id), { type: "ROSTERED", rosterId: roster.roster_id, teamName }])));
+  const playoffStart = Number(league?.settings?.playoff_week_start) || null;
+  const games = playoffStart ? await getSchedule({ season, fetchImpl }).catch(() => []) : [];
+  const playoffGames = new Map();
+  for (const game of games.filter(g => g.week >= playoffStart && g.week <= LAST_FANTASY_WEEK)) {
+    playoffGames.set(game.home_team, [...(playoffGames.get(game.home_team) || []), { week: game.week, opponent: game.away_team }]);
+    playoffGames.set(game.away_team, [...(playoffGames.get(game.away_team) || []), { week: game.week, opponent: `@${game.home_team}` }]);
+  }
+  return { generatedAt: new Date().toISOString(), weeks: report.weeks, degraded: report.degraded,
+    calibration: { generatedAt: handcuffCalibration.generatedAt, byRole: handcuffCalibration.byRole, leaguePpo: handcuffCalibration.leaguePpo },
+    ...buildHandcuffBoard({ usagePlayers: report.players, players: index, holders, model: handcuffCalibration, playoffGames }) };
 }
 
 const LIVE_STATS_TTL_MS = 5 * 60 * 1000;

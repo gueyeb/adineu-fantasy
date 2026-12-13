@@ -20,6 +20,7 @@
     "backtest:trade-value": "node scripts/backtest-trade-value.js",
     "calibrate:boom-bust": "node scripts/calibrate-boom-bust.js",
     "calibrate:faab": "node scripts/calibrate-faab.js",
+    "calibrate:handcuffs": "node scripts/calibrate-handcuffs.js",
     "decisions:sync": "node scripts/decision-log.js",
     "decisions:sync:production": "node --env-file=.env.production scripts/decision-log.js",
     "assets:version": "node scripts/asset-versions.js",

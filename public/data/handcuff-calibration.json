@@ -1,0 +1,97 @@
+{
+  "generatedAt": "2026-12-13T17:44:31.854Z",
+  "seasons": [
+    2021,
+    2022,
+    2023,
+    2024,
+    2025
+  ],
+  "window": 3,
+  "basis": "RB1_ABSENCE_OPPORTUNITY_TRANSFER",
+  "byRole": {
+    "SUCCESSOR": {
+      "samples": 128,
+      "absorbedMedian": 0.407,
+      "absorbedMean": 0.42,
+      "playedRate": 0.906
+    },
+    "COMMITTEE": {
+      "samples": 83,
+      "absorbedMedian": 0.368,
+      "absorbedMean": 0.339,
+      "playedRate": 0.916
+    },
+    "RB3": {
+      "samples": 310,
+      "absorbedMedian": 0.061,
+      "absorbedMean": 0.215,
+      "playedRate": 0.677
+    }
+  },
+  "leaguePpo": 0.807,
+  "validation": {
+    "fitSeasons": [
+      2021,
+      2022,
+      2023
+    ],
+    "testSeasons": [
+      2024,
+      2025
+    ],
+    "fit": {
+      "byRole": {
+        "SUCCESSOR": {
+          "samples": 82,
+          "absorbedMedian": 0.401,
+          "absorbedMean": 0.401,
+          "playedRate": 0.902
+        },
+        "COMMITTEE": {
+          "samples": 52,
+          "absorbedMedian": 0.337,
+          "absorbedMean": 0.329,
+          "playedRate": 0.923
+        },
+        "RB3": {
+          "samples": 204,
+          "absorbedMedian": 0.049,
+          "absorbedMean": 0.206,
+          "playedRate": 0.647
+        }
+      },
+      "leaguePpo": 0.821
+    },
+    "outOfSample": {
+      "SUCCESSOR": {
+        "samples": 46,
+        "maeModel": 7.12,
+        "maeCurrentRate": 7.63,
+        "biasModel": 0.12,
+        "biasCurrentRate": -5.48
+      },
+      "COMMITTEE": {
+        "samples": 31,
+        "maeModel": 6.19,
+        "maeCurrentRate": 6.22,
+        "biasModel": -0.19,
+        "biasCurrentRate": -3.6
+      },
+      "RB3": {
+        "samples": 106,
+        "maeModel": 4.02,
+        "maeCurrentRate": 4.04,
+        "biasModel": -2.01,
+        "biasCurrentRate": -2.52
+      },
+      "ALL": {
+        "samples": 183,
+        "maeModel": 5.17,
+        "maeCurrentRate": 5.31,
+        "biasModel": -1.17,
+        "biasCurrentRate": -3.45
+      }
+    }
+  }
+}

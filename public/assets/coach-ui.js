@@ -9,6 +9,7 @@ const appendExplorerContext = text => explorerContext ? `${text}
 CONTEXTE IMPORTÉ DE L’EXPLORER — peut différer du snapshot actuel du Coach
 ${formatSosHandoff(explorerContext)}` : text;
 import { renderCoachSos } from "./coach-sos-view.js?v=9ffe9f3221";
+import { renderCoachHandcuffs } from "./coach-handcuff-view.js?v=477d7d9a96";
 import { addToWatchlist, buildWarRoom, formatClaimOrder, recordBids, removeFromWatchlist, watchIdsHeader, REASON_MAX } from "./war-room.js?v=e9eae48675";
 import { loadBidHistory, loadWatchlist, saveBidHistory, saveWatchlist, syncWarRoom } from "./war-room-store.js?v=679685c790";
 import { renderWeeklyRoster, renderWeeklyMoves } from "./coach-week-view.js?v=a40de171d6";
@@ -151,6 +152,8 @@ function renderPlan(plan) {
 
   const sosPanel = document.getElementById("coach-sos");
   if (sosPanel) sosPanel.innerHTML = renderCoachSos(plan.sos);
+  const handcuffPanel = document.getElementById("coach-handcuffs");
+  if (handcuffPanel) handcuffPanel.innerHTML = renderCoachHandcuffs(plan.handcuffs);
   message.textContent = appendExplorerContext(plan.message);
   registerPageAiContext(() => appendExplorerContext(currentPlan.message));
   document.getElementById('coach-imported-sos')?.remove();
